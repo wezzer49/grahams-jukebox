@@ -159,8 +159,8 @@ class JukeboxTests(unittest.TestCase):
         self.assertEqual((box.mode, box.focus, box.digits), ("full", 0, "01"))
         self.press(K.Key_Left, K.Key_Escape)
         self.assertEqual(box.visible, [8, 9])
-        self.press(K.Key_Slash, K.Key_Down, K.Key_Return)
-        self.assertEqual(box.current, (0, 1))
+        self.press(K.Key_Return, K.Key_Down, K.Key_Return)
+        self.assertEqual((box.mode, box.current), ("full", (9, 1)))
 
     def test_large_library_uses_per_album_track_width(self):
         box = self.box
@@ -252,11 +252,12 @@ class JukeboxTests(unittest.TestCase):
 
     def test_settings_and_queue_restore_without_autoplay(self):
         box = self.box
-        box.config["bindings"] = {"Pause": int(K.Key_X)}
+        box.config["bindings"] = {"Pause": int(K.Key_X), "Singles": int(K.Key_Y)}
         self.press(K.Key_PageDown, "0100", K.Key_Return, K.Key_Q)
         self.assertFalse(box.isVisible())
         self.open_player()
         box = self.box
+        self.assertEqual(box.config["bindings"], {"Pause": int(K.Key_X)})
         self.assertEqual(box.config["volume"], 40)
         self.assertIsNone(box.current)
         self.assertEqual(box.queue, [(0, 0), (0, 1), (0, 2)])

@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 from sk_audio import Audio
 from sk_config import defaults
-from sk_outputs import OutputError, outputs, route_spotify
+from sk_outputs import OutputError, outputs
 from sk_routing import AudioRoute, _resolve, describe, preference
 from sk_sound import SoundPanel
 
@@ -42,9 +42,7 @@ class VideoOnlyTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, SK_JUKEBOX_VIDEO_ONLY='1', SK_JUKEBOX_SILENT='0'))
         self.current = {HDMI: device(HDMI, 'TV', True), USB: device(USB, 'DAC')}
         self.sinks = [dict(name=HDMI, index=1), dict(name=USB, index=2)]
-        self.streams = []
-        self.enterContext(patch('sk_outputs._list', side_effect=lambda kind:
-                                self.streams if kind == 'sink-inputs' else self.sinks))
+        self.enterContext(patch('sk_outputs._list', side_effect=lambda kind: self.sinks))
         self.ctl = self.enterContext(patch('sk_outputs._pactl'))
         self.enterContext(patch('sk_routing.QMediaDevices', Media))
         self.enterContext(patch('sk_routing.devices', return_value=self.current))
@@ -113,11 +111,11 @@ class VideoOnlyTests(unittest.TestCase):
             dict(name='card2', properties={'alsa.name': 'Intel Display Audio'})]
         self.assertEqual([o.port for o in outputs(inputs)], ['speaker', 'jack'])
         choice = preference({'audio_sink': 'card', 'audio_port': 'jack'})
-        self.assertEqual(_resolve(choice, inputs, False, Event()), ('card', ''))
+        self.assertEqual(_resolve(choice, inputs, Event()), ('card', ''))
         self.ctl.assert_called_once_with('set-sink-port', 'card', 'jack')
         self.sinks[0]['ports'][2]['available'] = False
         self.sinks[0]['active_port'] = 'hdmi-output-0'
-        self.assertEqual(_resolve(choice, inputs, False, Event())[0], '')
+        self.assertEqual(_resolve(choice, inputs, Event())[0], '')
         self.ctl.assert_called_once()
 
     def test_running_speaker_fallback_saved_choice_and_qt_only(self):
@@ -125,43 +123,31 @@ class VideoOnlyTests(unittest.TestCase):
         self.sinks.append(dict(name=BT, state='RUNNING'))
         for saved, expected in (('', BT), ('missing', BT), (USB, USB), (HDMI, BT)):
             choice = preference({'audio_sink': saved})
-            self.assertEqual(_resolve(choice, inputs, False, Event())[0], expected)
+            self.assertEqual(_resolve(choice, inputs, Event())[0], expected)
         with patch('sk_outputs._list', side_effect=OutputError('No pactl')):
-            self.assertEqual(_resolve(preference({}), inputs, False, Event())[0], USB)
+            self.assertEqual(_resolve(preference({}), inputs, Event())[0], USB)
             self.assertEqual(outputs(inputs[:1]), [])
         self.ctl.assert_not_called()
 
-    def test_generic_sink_with_display_only_metadata_is_also_blocked_for_spotify(self):
-        self.streams = [dict(index=9, sink=1, properties={'application.name': 'Spotify'})]
+    def test_generic_sink_with_display_only_metadata_is_blocked(self):
         for info in (dict(properties={'device.description': 'DisplayPort'}),
                      dict(active_port={'name': 'generic', 'type': 'hdmi'}),
                      dict(ports=[{'name': 'dp-output-2'}])):
             self.sinks = [dict(name='card', **info)]
             self.assertEqual(outputs([('card', 'Digital', True)]), [])
-            with self.assertRaises(OutputError):
-                route_spotify('card')
         self.ctl.assert_not_called()
 
-    def test_delayed_spotify_stream_and_no_moves_to_hdmi(self):
+    def test_poll_finds_unplug_without_falling_back_to_hdmi(self):
         route = AudioRoute(Audio())
         self.addCleanup(route.close)
         route.configure({})
-        route.spotify_mode(True)
-        self.wait(lambda: not route.worker.busy)
-        self.assertEqual(route.poll.interval(), 2000)
+        self.wait(lambda: route.last == USB)
         self.assertTrue(route.poll.isActive())
-        self.streams = [dict(index=9, sink=1, properties={'application.name': 'Spotify'}),
-                        dict(index=10, sink=1, properties={'application.name': 'Browser'})]
-        route.poll.timeout.emit()
-        self.wait(lambda: not route.worker.busy)
-        self.ctl.assert_called_once_with('move-sink-input', '9', USB)
         del self.current[USB]
         route.poll.timeout.emit()
         self.wait(lambda: not route.worker.busy)
         self.assertIn('muted', route.error)
-        with self.assertRaises(OutputError):
-            route_spotify(HDMI)
-        self.ctl.assert_called_once()
+        self.ctl.assert_not_called()
 
     def test_standard_launch_preserves_default_and_display_outputs(self):
         with patch.dict(os.environ, SK_JUKEBOX_VIDEO_ONLY='0'):
@@ -171,4 +157,4 @@ class VideoOnlyTests(unittest.TestCase):
             audio.set_output(self.current[HDMI])
             audio._output.setDevice.assert_called_once_with(self.current[HDMI])
             audio._output.setMuted.assert_not_called()
-            self.assertEqual(_resolve(preference({}), describe(self.current), False, Event()), ('', ''))
+            self.assertEqual(_resolve(preference({}), describe(self.current), Event()), ('', ''))

@@ -53,7 +53,7 @@ def check_optional():
     if _tag_reader() is None:
         print("Optional Mutagen is missing. Album browsing can use filenames.", file=sys.stderr)
     if not shutil.which("pactl"):
-        print("Install pactl for shared speaker/jack switching and Spotify audio routing. "
+        print("Install pactl for shared speaker/jack switching. "
               "Qt audio outputs are still available.", file=sys.stderr)
     print("Optional Bluetooth audio needs an adapter, BlueZ, Gio and Linux Bluetooth audio support. "
           "Use the cog → Sound to check the adapter and pair a speaker.")
@@ -62,23 +62,6 @@ def check_optional():
     except (ImportError, OSError, RuntimeError, ValueError) as exc:
         print(f"Wi-Fi setup needs PyGObject, Gio and NetworkManager ({exc}). "
               "Offline playback is available.", file=sys.stderr)
-    try:
-        import segno
-    except ImportError:
-        print("Install Segno for Spotify Jam QR codes.", file=sys.stderr)
-    try:
-        from gi.repository import Gio
-        from sk_spotify import desktop_command
-        from sk_spotify_setup import installer_command
-        if desktop_command():
-            print("Spotify desktop app detected. Sign in once for Spotify Connect.")
-        else:
-            installer_command()
-            print("Optional Spotify installer ready. Choose Install and open Spotify in the setup wizard.")
-    except RuntimeError as exc:
-        print(f"Optional Spotify installer unavailable. {exc}", file=sys.stderr)
-    except (ImportError, ValueError):
-        print("Optional Spotify mode needs PyGObject, Gio and Qt Network.")
 
 
 def nuc_entry():

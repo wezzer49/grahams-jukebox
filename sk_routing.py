@@ -9,7 +9,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtMultimedia import QMediaDevices
 
 from sk_bluetooth import Bluetooth, BluetoothError
-from sk_outputs import Output, OutputError, display_output, outputs, route_spotify, use_port, video_only
+from sk_outputs import Output, OutputError, display_output, outputs, use_port, video_only
 
 
 class Worker(QObject):
@@ -123,7 +123,7 @@ def match(choice, rows):
     return None
 
 
-def _resolve(choice, current, spotify, cancel):
+def _resolve(choice, current, cancel):
     sink, warning = '', ''
     guard = video_only()
     rows = outputs(current) if choice.sink or guard else []
@@ -145,16 +145,11 @@ def _resolve(choice, current, spotify, cancel):
         if not target:
             return '', 'Local sound muted. Connect a speaker or headphones.'
         sink = target.sink
-    if spotify and not cancel.is_set():
-        try:
-            route_spotify(sink)
-        except OutputError as exc:
-            warning = warning or str(exc)
     return sink, warning
 
 
 class AudioRoute(QObject):
-    """Leave the desktop default untouched. Follow hotplug and new Spotify streams."""
+    """Follow audio device changes without changing the desktop default."""
 
     warning = Signal(str)
 
@@ -164,7 +159,6 @@ class AudioRoute(QObject):
         self.choice = preference({})
         self.last = None
         self.error = ''
-        self.spotify = self.reset_spotify = False
         self.worker = Worker(self)
         self.reconnect = Worker(self)
         self.starting = True
@@ -184,8 +178,6 @@ class AudioRoute(QObject):
         if not self.media or (choice == self.choice and not (startup and video_only())):
             return
         self.reconnect.stop()
-        if self.choice.sink and not choice.sink:
-            self.reset_spotify = True
         self.choice = choice
         if startup and choice.address:
             # Stop after the first success. Never power up a radio or initiate pairing.
@@ -193,12 +185,6 @@ class AudioRoute(QObject):
                                  lambda *_: self._changed())
         self.worker.stop()
         self._sync()
-
-    def spotify_mode(self, enabled):
-        self.spotify = enabled
-        if self.media:
-            self.worker.stop()
-            self._sync()
 
     def ready_device(self):
         """Only announce on the chosen speaker, never on a temporary fallback."""
@@ -224,28 +210,21 @@ class AudioRoute(QObject):
             return
         choice = self.choice
         guard = video_only()
-        spotify = self.spotify and bool(guard or choice.sink or self.reset_spotify)
-        # A new Spotify song may create a new stream. Analog jack changes
-        # can happen on a shared card without an audioOutputsChanged signal.
-        if self.spotify and (choice.sink or guard):
-            self.poll.start(2000)
-        elif choice.port or guard:
+        # A shared jack may change without an audioOutputsChanged signal.
+        if choice.port or guard:
             self.poll.start(5000)
         else:
             self.poll.stop()
         current = devices()
         if not choice.sink and not guard:
             self._apply('', current, '')
-            if not spotify:
-                return
+            return
         info = describe(current)
-        self.worker.start(lambda cancel, _: _resolve(choice, info, spotify, cancel),
+        self.worker.start(lambda cancel, _: _resolve(choice, info, cancel),
                           self._resolved)
 
     def _resolved(self, result, error):
         sink, warning = result or ('', error)
-        if self.spotify and not self.choice.sink and not warning:
-            self.reset_spotify = False
         self._apply(sink, devices(), warning)
 
     def _apply(self, sink, current, warning):

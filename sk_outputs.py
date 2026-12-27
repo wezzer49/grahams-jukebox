@@ -1,4 +1,4 @@
-"""Discover Qt audio outputs and optionally route ports and Spotify via pactl."""
+"""Discover Qt audio outputs and optionally switch ports via pactl."""
 from dataclasses import dataclass
 import json
 import os
@@ -65,8 +65,6 @@ def _pactl(*args):
     if result.returncode:
         if args[0] == 'set-sink-port':
             raise OutputError('Could not switch the audio port. Check the cable and try again.')
-        if args[0] == 'move-sink-input':
-            raise OutputError('Could not move Spotify audio. Check playback and try again.')
         raise OutputError('Could not read the audio service. Check Linux sound settings.')
     return result.stdout.strip()
 
@@ -193,41 +191,3 @@ def use_port(sink: str, port: str):
         raise OutputError('That audio port is unavailable. Check the plug and try again.')
     if port != _active(device):
         _pactl('set-sink-port', sink, port)
-
-
-def _spotify(stream):
-    # Only use application identity fields. Song titles and browser tabs can
-    # contain "Spotify" even though their audio belongs to another application.
-    props = _properties(stream)
-    names = {'spotify', 'spotify-client', 'com.spotify.client', 'com.spotify.client.desktop'}
-    identities = [os.path.basename(str(props.get('application.process.binary') or ''))]
-    identities.extend(props.get(key) for key in (
-        'application.id', 'app.id', 'flatpak.app-id', 'flatpak.app_id', 'pipewire.access.portal.app_id'))
-    # Some Flatpak streams only expose the two names. Prefer the process or
-    # app ID when present so a browser window named Spotify stays untouched.
-    if not any(identities):
-        identities = [props.get('application.name'), props.get('node.name')]
-    return any(str(value).strip().lower() in names for value in identities)
-
-
-def route_spotify(sink: str):
-    """Move existing Spotify playback only. Leave the system default untouched."""
-    streams = [s for s in _list('sink-inputs') if _spotify(s)]
-    if not streams:
-        return
-    target = sink or _pactl('get-default-sink')
-    device = _sink(target)
-    if video_only():
-        ports = _ports(device)
-        active = next((p for p in ports if p['name'] == _active(device)), {})
-        if _excluded(device, active) or (len(ports) == 1 and _excluded(device, ports[0])):
-            raise OutputError('Spotify needs a speaker. Display audio is disabled.')
-    if any(p['name'] == _active(device) and not _available(p) for p in _ports(device)):
-        raise OutputError('The selected Spotify audio port is unplugged.')
-    for stream in streams:
-        if str(stream.get('sink')) in (target, str(device.get('index', ''))):
-            continue
-        index = str(stream.get('index'))
-        if not index.isascii() or not index.isdecimal():
-            raise OutputError('Could not identify the Spotify audio stream. Try again.')
-        _pactl('move-sink-input', index, target)

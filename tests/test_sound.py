@@ -95,7 +95,6 @@ class AudioTests(unittest.TestCase):
             self.enterContext(patch(module + '.outputs', side_effect=lambda _: list(self.radio.rows)))
             self.enterContext(patch(module + '.Bluetooth', return_value=self.radio))
         self.use_port = self.enterContext(patch('sk_routing.use_port'))
-        self.spotify = self.enterContext(patch('sk_routing.route_spotify'))
         self.config, self.keys = defaults()
 
     def wait(self, check):
@@ -248,7 +247,6 @@ class AudioTests(unittest.TestCase):
         router.configure(SAVED)
         self.assertEqual(self.radio.calls, [('Reconnect', ADDRESS)])
         self.audio.set_output.assert_called_with(self.current['bt.2'])
-        self.spotify.assert_not_called()
 
     def test_startup_with_radio_off_never_powers_on_or_pairs(self):
         self.radio.on = False
@@ -286,25 +284,18 @@ class AudioTests(unittest.TestCase):
                 call.assert_called_once_with(ADDRESS, cancel)
                 self.assertEqual(cancel.wait.call_count, int(condition == 'cancel'))
 
-    def test_jack_and_spotify_mode_follow_explicit_choice_then_return_to_default(self):
+    def test_jack_follows_explicit_choice_then_returns_to_default(self):
         self.radio.rows[1] = replace(JACK, available=True)
         router = self.route()
         router.configure({'audio_sink': 'card', 'audio_port': 'jack'})
         self.wait(lambda: router.last == 'card')
         self.use_port.assert_called_once_with('card', 'jack')
         self.audio.set_output.assert_called_with(self.current['card'])
-        self.spotify.assert_not_called()
-        self.radio.rows[1] = replace(JACK, available=True, active=True)
-        router.spotify_mode(True)
-        self.wait(lambda: not router.worker.busy)
-        self.spotify.assert_called_once_with('card')
+        self.assertTrue(router.poll.isActive())
         router.configure({})
         self.wait(lambda: not router.worker.busy)
-        self.spotify.assert_called_with('')
         self.audio.set_output.assert_called_with(None)
         self.assertFalse(router.poll.isActive())
-        router.spotify_mode(False)
-        self.assertEqual(self.spotify.call_count, 2)
 
     def test_bad_port_reports_error_and_falls_back(self):
         self.radio.rows[1] = replace(JACK, available=True)

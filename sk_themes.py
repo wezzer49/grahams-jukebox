@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPixmap
 
-from sk_config import BASE, THEMES
+from sk_config import BASE, DEFAULT_QUEUE_LIMIT, THEMES
 from sk_display import Display, SKINS
 from sk_library import Album, Track
 
@@ -22,7 +22,7 @@ class _Sample(Display):
     """A fixed moment in the demo catalogue, independent of the live player."""
 
     def __init__(self, theme):
-        self.config = dict(theme=theme, page_size=4, whole=True)
+        self.config = dict(theme=theme, page_size=4, whole=True, queue_limit=DEFAULT_QUEUE_LIMIT)
         self.page = self.row = 0
         self.mode = 'grid'
         self.digits = ''
@@ -39,7 +39,7 @@ class _Sample(Display):
             levels=[.18, .24, .45, .73, .86, .59, .37, .54, .75, .61, .44, .36,
                     .41, .32, .21, .29, .45, .66, .52, .23, .42, .47, .28, .48,
                     .31, .19, .23, .15, .16, .08, .11, .04])
-        self.message = 'DEMO     Left / Right  Albums      F  Find      /  Singles      O  Options      H  Help'
+        self.message = ''
         self.worker = None
         self.demo = True
         self.album_count = self.track_count = ''
@@ -52,7 +52,7 @@ class _Sample(Display):
         pass
 
     def shortcut(self, action):
-        return 'O'
+        return 'C' if action == 'Clear' else 'O'
 
     def number(self, i):
         return str(i + 1).zfill(len(str(len(self.albums))))

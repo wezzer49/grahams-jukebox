@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from sk_outputs import OutputError, outputs, route_spotify, use_port
+from sk_outputs import OutputError, outputs, use_port
 
 
 ANALOG = 'alsa_output.pci-00.analog-stereo'
@@ -29,7 +29,6 @@ class RoutingTests(unittest.TestCase):
                  ports=[dict(name='hdmi-output-0', availability='not available')]),
             dict(index=34, name=USB),
             dict(index=99, name='not-in-qt')]
-        self.streams = []
         self.calls = []
         mock = patch('sk_outputs.subprocess.run', side_effect=self.pactl)
         self.run = mock.start()
@@ -44,11 +43,7 @@ class RoutingTests(unittest.TestCase):
         self.calls.append(command)
         if command == ('-f', 'json', 'list', 'sinks'):
             data = json.dumps(self.sinks)
-        elif command == ('-f', 'json', 'list', 'sink-inputs'):
-            data = json.dumps(self.streams)
-        elif command == ('get-default-sink',):
-            data = ANALOG + '\n'
-        elif command[0] in ('set-sink-port', 'move-sink-input'):
+        elif command[0] == 'set-sink-port':
             data = ''
         else:
             self.fail(f'Unexpected pactl operation: {command}')
@@ -110,42 +105,12 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual([c for c in self.calls if c[0] == 'set-sink-port'],
                          [('set-sink-port', ANALOG, JACK)])
 
-    def test_move_only_identified_spotify_streams_on_other_outputs(self):
-        identities = [{'node.name': 'spotify'}, {'application.name': 'Spotify'},
-                      {'application.process.binary': '/usr/bin/spotify'},
-                      {'application.id': 'com.spotify.Client'}, {'app.id': 'com.spotify.Client'}]
-        self.streams = [dict(index=100 + i, sink=31, properties=props)
-                        for i, props in enumerate(identities)]
-        self.streams += [
-            dict(index=110, sink=32, properties=identities[0]),
-            dict(index=111, sink='32', properties=identities[1]),
-            dict(index=112, sink=31, properties={'media.name': 'Spotify', 'application.name': 'Firefox'}),
-            dict(index=113, sink=31, properties={'application.name': 'My Spotify helper'}),
-            dict(index=114, sink=31, properties={'node.name': 'spotifyd'}),
-            dict(index=115, sink=31, properties={'application.name': 'SK Jukebox'}),
-            dict(index=116, sink=31, properties={'application.name': 'Spotify',
-                                                'application.process.binary': 'firefox'})]
-        route_spotify(BT)
-        self.assertEqual(self.calls[2:], [('move-sink-input', str(i), BT) for i in range(100, 105)])
-
-    def test_no_spotify_needs_no_device_and_default_moves_only_its_stream(self):
-        self.streams = [dict(index=9, sink=32, properties={'application.name': 'Music'})]
-        route_spotify('')
-        self.assertEqual(self.calls, [('-f', 'json', 'list', 'sink-inputs')])
-        self.streams.append(dict(index=10, sink=32, properties={'node.name': 'spotify'}))
-        route_spotify('')
-        self.assertEqual(self.calls[-1], ('move-sink-input', '10', ANALOG))
-        for target in ('disconnected', HDMI):
-            with self.assertRaises(OutputError):
-                route_spotify(target)
-        self.assertEqual(sum(cmd[0] == 'move-sink-input' for cmd in self.calls), 1)
-
     def test_operation_failures_are_reported_without_raw_subprocess_details(self):
         self.run.side_effect = [FileNotFoundError(), subprocess.TimeoutExpired('pactl', 4),
                                 subprocess.CompletedProcess([], 0, stdout=json.dumps(self.sinks)),
                                 subprocess.CompletedProcess([], 1, stderr='private details')]
         with self.assertRaisesRegex(OutputError, 'pactl'):
-            route_spotify(BT)
+            use_port(ANALOG, JACK)
         with self.assertRaisesRegex(OutputError, 'too long'):
             use_port(ANALOG, JACK)
         with self.assertRaisesRegex(OutputError, 'switch the audio port') as caught:

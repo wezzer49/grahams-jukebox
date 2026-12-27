@@ -11,7 +11,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from sk_config import THEMES, defaults, save
-from sk_flipbook import title_offset
+from sk_flipbook import label, title_offset
 from sk_jukebox import Jukebox
 from sk_scroll import TrackScroll
 
@@ -72,6 +72,7 @@ class AlbumScrollTests(unittest.TestCase):
         self.now = 100.
         self.enterContext(patch('sk_scroll.monotonic', lambda: self.now))
         self.enterContext(patch('sk_jukebox.time', SimpleNamespace(monotonic=lambda: self.now)))
+        self.enterContext(patch('sk_flipbook.time', SimpleNamespace(monotonic=lambda: self.now)))
 
     def open_album(self, theme, index=0):
         b = self.box
@@ -86,13 +87,70 @@ class AlbumScrollTests(unittest.TestCase):
             self.now += .05
             self.box.tick()
 
-    def test_up_next_scrolls_only_overflowing_titles_and_keeps_codes_still(self):
+    def test_up_next_rotates_three_positions_every_five_seconds_and_resets_on_edit(self):
+        b = self.box
+        b.config.update(theme='flipbook', queue_limit=10)
+        b.queue = b.songs[:10]
+
+        def rows(*positions):
+            with patch('sk_flipbook.label', wraps=label) as draw:
+                b.grab()
+            visible = [c.args[2] for c in draw.call_args_list
+                       if c.args[1].x() >= 986 and 583 <= c.args[1].y() <= 637]
+            expected = []
+            for position in positions:
+                i, j = b.queue[position-1]
+                expected.extend([f'{position}.', b.albums[i].tracks[j].title])
+            self.assertEqual(visible, expected)
+
+        rows(1, 2, 3)
+        for group in [(4, 5, 6), (7, 8, 9), (10,), (1, 2, 3), (4, 5, 6)]:
+            self.now += 4.95
+            self.assertFalse(b.motion.queue_due())
+            self.now += .05
+            self.assertTrue(b.motion.queue_due())
+            with patch.object(b, 'update') as update:
+                b.tick()  # No active decoder or long titles to trigger a repaint.
+                update.assert_called_once()
+            rows(*group)
+            self.assertEqual(b.queue, b.songs[:10])
+        b.queue.pop(0)
+        rows(1, 2, 3)
+        b.queue = b.queue[:3]
+        rows(1, 2, 3)
+        self.now += 10
+        self.assertFalse(b.motion.queue_due())
+        rows(1, 2, 3)
+
+    def test_rotating_titles_pause_at_the_start_and_reach_the_end_on_each_page(self):
+        b = self.box
+        b.config.update(theme='flipbook', queue_limit=6)
+        b.queue = b.songs[:6]
+        for n in range(6):
+            b.albums[0].tracks[n].title = f'Start {n} ' + 'Long title ' * (6 + n) + f'End {n}'
+
+        def rows(at):
+            self.now = at
+            image = b.grab().toImage()
+            return [image.copy(1024, 583 + n*27, 231, 26) for n in range(3)]
+
+        for page in (100., 105.):
+            start = rows(page)
+            self.assertEqual(b.motion.title_start, page)
+            self.assertEqual(start, rows(page + 1.95))
+            moving = rows(page + 3.)
+            end = rows(page + 4.5)
+            self.assertEqual(end, rows(page + 4.95))
+            for a, b_mid, c in zip(start, moving, end):
+                self.assertNotEqual(a, b_mid)
+                self.assertNotEqual(b_mid, c)
+
+    def test_up_next_scrolls_only_overflowing_titles_and_keeps_positions_still(self):
         b = self.box
         b.config['theme'] = 'flipbook'
         b.albums[0].tracks[0].title = 'Long title ' * 8
         b.albums[0].tracks[2].title = 'Another long title ' * 6
         b.queue = [(0, 0), (0, 1), (0, 2)]
-        self.enterContext(patch('sk_flipbook.time', SimpleNamespace(monotonic=lambda: self.now)))
         start = b.grab().toImage()
         self.assertEqual(len(b.motion.title_group), 2)
         self.now += 1.9
@@ -102,8 +160,8 @@ class AlbumScrollTests(unittest.TestCase):
             b.tick()  # A restored queue also scrolls before playback starts.
             update.assert_called_once()
         later = b.grab().toImage()
-        for x, y, w, h, same in [(986, 582, 61, 82, True), (1047, 583, 208, 26, False),
-                                (1047, 610, 208, 26, True), (1047, 637, 208, 26, False)]:
+        for x, y, w, h, same in [(986, 582, 38, 82, True), (1024, 583, 231, 26, False),
+                                (1024, 610, 231, 26, True), (1024, 637, 231, 26, False)]:
             self.assertEqual(start.copy(x, y, w, h) == later.copy(x, y, w, h), same)
         b.queue.pop(0)
         b.grab()
@@ -115,7 +173,6 @@ class AlbumScrollTests(unittest.TestCase):
     def test_three_different_lengths_share_one_turnaround(self):
         b = self.box
         b.config['theme'] = 'flipbook'
-        self.enterContext(patch('sk_flipbook.time', SimpleNamespace(monotonic=lambda: self.now)))
         for n in range(3):
             b.albums[0].tracks[n].title = 'A long title ' * (4 + n * 2)
             b.queue.append((0, n))
@@ -131,7 +188,7 @@ class AlbumScrollTests(unittest.TestCase):
         def rows(at):
             self.now = b.motion.title_start + at
             image = b.grab().toImage()
-            return [image.copy(1047, 583 + n*27, 208, 26) for n in range(3)]
+            return [image.copy(1024, 583 + n*27, 231, 26) for n in range(3)]
         end = 2 + longest / 32
         self.assertEqual(rows(end), rows(end + 1.9))
         self.assertEqual(rows(end - 1), rows(end + 3))

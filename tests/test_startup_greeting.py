@@ -109,14 +109,12 @@ class GreetingTests(unittest.TestCase):
         self.effect.return_value.stop.assert_called_once_with()
         self.assertEqual(self.box.current, (0, 0))
 
-    def test_no_speech_during_setup_or_spotify(self):
+    def test_no_speech_during_setup(self):
         self.simulated_audio()
-        with patch.object(self.box, 'setup') as setup, patch.object(self.box, 'enter_spotify') as spotify:
+        with patch.object(self.box, 'setup') as setup:
             self.box.config['setup_done'] = False
             self.box.startup(nuc=True)
             self.wait(lambda: setup.called)
-            self.box.startup(spotify=True)
-            self.wait(lambda: spotify.called)
         self.assertFalse(self.voice.isActive())
         self.effect.assert_not_called()
 

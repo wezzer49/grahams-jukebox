@@ -38,14 +38,10 @@ class CabinetStartupTests(unittest.TestCase):
             ["cabinet-test", "-platform", f"offscreen:configfile={screen}"])
         self.network = self.enterContext(patch("sk_wifi.Network")).return_value
         self.network.current.return_value = ""
-        self.detect = self.enterContext(patch("sk_spotify_setup.detect",
-                                              return_value=("error", "Offline test")))
-        self.install = self.enterContext(patch("sk_spotify_setup.SpotifySetup.install"))
-        self.launch = self.enterContext(patch("sk_spotify_setup.open_client"))
         self.state = root / "settings.json"
         config, _ = defaults()
         config.update(roots=[str(root / "Music")], demo=True, usb=False, setup_done=False,
-                      fullscreen=False, spotify_enabled=False, theme="classic", page_size=2, auto=False)
+                      fullscreen=False, theme="classic", page_size=2, auto=False)
         save(self.state, config, [])
 
     def wait(self, ready):
@@ -113,12 +109,11 @@ class CabinetStartupTests(unittest.TestCase):
         self.assertTrue(w.fullscreen.isChecked())
         self.press(NEXT, NEXT, SELECT, PREV, SELECT)
         self.assertEqual(w.volume.value(), 40)
-        self.press(PREV, PREV, SELECT)
-        page(4)
-        self.wait(lambda: w.spotify.stage != "busy")
+        self.press(PREV, PREV)
         self.assertTrue(w.go.hasFocus())
-        self.assertEqual(w.go.text(), "Skip Spotify")
+        self.assertEqual(w.go.text(), "Finish setup")
         self.press(SELECT)
+        self.assertEqual(w.result(), 1)
         self.assertFalse(w.isVisible())
 
     def open_player(self, first):
@@ -165,7 +160,6 @@ class CabinetStartupTests(unittest.TestCase):
         self.assertEqual(box.config["theme"], "flipbook")
         self.assertEqual(box.config["volume"], 40)
         self.assertTrue(box.config["setup_done"])
-        self.assertFalse(box.config["spotify_enabled"])
         self.assertFalse(box.audio.has_output)
         return box
 
@@ -176,7 +170,7 @@ class CabinetStartupTests(unittest.TestCase):
         box.deleteLater()
         QTest.qWait(5)
 
-    def test_learn_controls_skip_spotify_and_play_after_restart(self):
+    def test_learn_controls_and_play_after_restart(self):
         box = self.open_player(first=True)
         self.assertEqual(load(self.state)[0]["cabinet"], PANEL)
         self.press(K.Key_Q)
@@ -211,9 +205,6 @@ class CabinetStartupTests(unittest.TestCase):
         self.network.current.assert_called_once_with()
         self.network.scan.assert_not_called()
         self.network.join.assert_not_called()
-        self.detect.assert_called_once_with()
-        self.install.assert_not_called()
-        self.launch.assert_not_called()
 
 
 if __name__ == "__main__":

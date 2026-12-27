@@ -119,11 +119,11 @@ class ImportTests(unittest.TestCase):
         for i in range(8):
             self.write(f'{i}.wav', bytes([i]))
         plan = self.preview()
-        singles, = plan.albums
-        self.assertEqual((singles.title, len(singles.tracks)), ('Singles', 8))
-        self.assertIsNone(singles.cover)
+        album, = plan.albums
+        self.assertEqual((album.title, len(album.tracks)), ('Loose tracks', 8))
+        self.assertIsNone(album.cover)
         self.assertEqual(import_albums(plan), Result(added=1))
-        self.assertEqual(len(list((self.dest / 'Singles').iterdir())), 8)
+        self.assertEqual(len(list((self.dest / 'Loose tracks').iterdir())), 8)
 
     def test_rechecks_library_before_copy_and_space_check(self):
         self.write('Album/1.opus', b'hello')

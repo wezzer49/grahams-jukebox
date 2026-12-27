@@ -11,7 +11,6 @@ from sk_audio import Audio
 from sk_brand import APP_NAME
 from sk_config import BASE, THEMES
 from sk_cabinet import ACTIONS, NAMES, DEFAULTS, Diagram, checked, normal
-from sk_spotify_setup import SpotifySetup
 from sk_themes import preview
 from sk_wifi import WifiPanel, button, label
 
@@ -35,9 +34,6 @@ QPushButton:disabled { color: #8593a1; background: #212a33; }
 QPushButton:hover { background: #36495e; }
 QPushButton#primary { background: #efb754; border-color: #efb754; color: #181b22; font-weight: bold; }
 QPushButton#primary:hover { background: #ffcf7e; }
-QPushButton#spotifyAction { background: #56df98; border-color: #56df98; color: #0c251b; font-weight: bold; }
-QPushButton#spotifyAction:hover { background: #77f2ae; }
-QPushButton#spotifyAction:focus { border-color: #ffffff; }
 QPushButton:focus, QPushButton#primary:focus, QSlider:focus, QCheckBox:focus {
     border: 2px solid #fff3dc; }
 QPushButton#sample { padding: 7px; background: #111720; border: 2px solid #354354;
@@ -54,7 +50,7 @@ QSlider::sub-page:horizontal { background: #efb754; }
 
 K = Qt.Key
 A = Qt.AlignmentFlag
-STEPS = ('Wi-Fi', 'Buttons', 'Theme', 'Sound & music', 'Spotify')
+STEPS = ('Wi-Fi', 'Buttons', 'Theme', 'Sound & music')
 THEME_NOTES = {
     'classic': 'Black background and bright track numbers',
     'midnight': 'Deep blue with cool cyan highlights',
@@ -102,7 +98,6 @@ class Setup(QDialog):
         self.first = first
         self.wifi_only = wifi_only
         self.buttons_only = start == 1
-        self.spotify_only = start == 4
         self.resize(QSize(1010, 738).boundedTo(self.screen().availableGeometry().size() - QSize(36, 78)))
         # On an 800 × 600 cabinet, share one line for the title and step count
         # so the first Wi-Fi page cannot push subsequent steps past the screen.
@@ -151,9 +146,6 @@ class Setup(QDialog):
         self.buttons_page()
         self.themes_page()
         self.audio_page()
-        self.spotify = SpotifySetup(config.get('spotify_enabled', False))
-        self.spotify.selected.connect(self.finish_spotify)
-        self.page().addWidget(self.spotify)
         footer = QHBoxLayout()
         self.back = button('Back', self.previous)
         self.hint = label('')
@@ -274,7 +266,7 @@ class Setup(QDialog):
                             else f'{count} buttons learned')
         self.note.setText('     •     '.join(f'{name}   {key_name(self.keys[name])}'
                                            for name in ('Select', 'Previous page', 'Next page', 'Clear')))
-        self.feedback.setText('Tap C to delete one digit. With the track number blank, tap C to go back.')
+        self.feedback.setText('Tap C to delete one digit or go back if blank. Hold C to skip.')
         self.go.setText('Save buttons' if self.buttons_only else 'Continue')
         self.hint.setText('Press Select to save.' if self.buttons_only else 'Press Select to choose a theme.')
         self.go.setFocus()
@@ -446,7 +438,6 @@ class Setup(QDialog):
         self.after_wifi.stop()
         self.capturing = False
         self.stop_test()
-        self.spotify.shutdown()
         self.stack.setCurrentIndex(index)
         self.stack.updateGeometry()
         self.counter.setText(f'Step {index + 1} of {len(STEPS)}')
@@ -455,8 +446,7 @@ class Setup(QDialog):
             item.style().unpolish(item)
             item.style().polish(item)
         self.heading.setText(('Connect your jukebox', 'Teach the jukebox your buttons',
-                              'Choose your theme', 'Check sound and music',
-                              'Would you like to play Spotify on your jukebox?')[index])
+                              'Choose your theme', 'Check sound and music')[index])
         self.back.setText('Set up later' if index == 0 else 'Back')
         self.go.setText('Continue')
         self.go.setFocus()
@@ -473,14 +463,9 @@ class Setup(QDialog):
             QTimer.singleShot(0, self, self.render_samples)
         elif index == 3:
             self.hint.setText('Use Add folder to choose music. You can change these settings later in Options.')
+            self.go.setText('Finish setup')
             self.adjusting = False
-        elif index == 4:
-            self.spotify.begin()
-            self.hint.setText('Use the arrows to choose. Skip to finish with local music.' if not self.spotify.enabled
-                              else 'Use the arrows to choose. Keep Spotify to finish without changes.')
-            self.go.setText('Keep Spotify' if self.spotify.enabled else 'Skip Spotify')
-            self.go.setFocus()
-        if self.wifi_only or self.buttons_only or self.spotify_only:
+        if self.wifi_only or self.buttons_only:
             for item in self.steps:
                 item.hide()
             self.counter.setText(STEPS[index])
@@ -493,7 +478,7 @@ class Setup(QDialog):
 
     def previous(self):
         i = self.stack.currentIndex()
-        if i and not self.buttons_only and not self.spotify_only:
+        if i and not self.buttons_only:
             self.step(i - 1)
         else:
             self.reject()
@@ -505,17 +490,10 @@ class Setup(QDialog):
         elif self.buttons_only:
             self.config['cabinet'] = self.keys.copy()
             super().accept()
-        elif i == 4:
-            self.finish_spotify(self.spotify.enabled)
+        elif i == len(STEPS) - 1:
+            self.accept()
         else:
             self.step(i + 1)
-
-    def finish_spotify(self, enabled):
-        self.config['spotify_enabled'] = enabled
-        if self.spotify_only:
-            super().accept()
-        else:
-            self.accept()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -526,7 +504,6 @@ class Setup(QDialog):
         QApplication.instance().removeEventFilter(self)
         self.stop_test()
         self.wifi.shutdown()
-        self.spotify.shutdown()
         super().hideEvent(event)
 
     def resizeEvent(self, event):
@@ -582,12 +559,6 @@ class Setup(QDialog):
                 delta = 1 if key in (K.Key_Right, self.keys['Next page']) else -1
                 self.choose(themes[(themes.index(self.theme) + delta) % len(themes)])
                 return True
-        if index == 4 and key in (self.keys['Previous page'], self.keys['Next page'], K.Key_Left, K.Key_Right):
-            items = [self.go, self.spotify.action, self.spotify.confirm, self.spotify.off, self.back]
-            items = [item for item in items if item.isVisible() and item.isEnabled()]
-            delta = 1 if key in (self.keys['Next page'], K.Key_Right) else -1
-            items[((items.index(obj) if obj in items else 0) + delta) % len(items)].setFocus()
-            return True
         enter = key in (K.Key_Return, K.Key_Enter) or (isinstance(obj, QPushButton) and key == self.keys['Select']) or (index > 0 and key == self.keys['Select'])
         if enter and isinstance(obj, QPushButton):
             if not event.isAutoRepeat():

@@ -22,7 +22,7 @@ class LibraryTests(unittest.TestCase):
         path.touch()
         return path
 
-    def test_native_filenames_order_and_singles(self):
+    def test_native_filenames_order_and_loose_tracks(self):
         self.add("Artist 10/Starts Here/01 - First.mp3")
         self.add("Artist 2/Record 10/01 - First.mp3")
         self.add("Artist 2/Record 2/10 - Last.FLAC")
@@ -38,7 +38,7 @@ class LibraryTests(unittest.TestCase):
             albums = library.scan([self.root])
         self.assertEqual([(a.artist, a.title) for a in albums], [
             ("Artist 2", "Record 2"), ("Artist 2", "Record 10"),
-            ("Artist 10", "Starts Here"), ("Band", "Live"), ("Various", "Singles"),
+            ("Artist 10", "Starts Here"), ("Band", "Live"), ("Various", "Loose tracks"),
         ])
         self.assertEqual([t.title for t in albums[0].tracks], ["First", "Second", "Last"])
         self.assertEqual(albums[3].tracks[0].title, "1984")

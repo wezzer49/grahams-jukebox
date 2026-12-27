@@ -364,7 +364,7 @@ class SoundPanel(QWidget):
         elif row.port:
             text = 'This port is shared with other apps. Save to keep using it on this sound card.'
         else:
-            text = 'Save to keep this output. Spotify has its own volume control.'
+            text = 'Save to keep this output.'
         self.hint.setText(text)
 
     def _level(self, value):

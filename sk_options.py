@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import QElapsedTimer, QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QKeySequence
 from sk_brand import APP_NAME
-from sk_config import BASE
+from sk_config import BASE, DEFAULT_QUEUE_LIMIT, MAX_QUEUE_LIMIT
 from sk_import_ui import AlbumImport
 from sk_themes import FlipbookPreview, THEMES, preview
 from sk_sound import SoundPanel
@@ -97,7 +97,6 @@ class Options(QDialog):
         self.setStyleSheet(_STYLE + (_COMPACT if self.compact else ""))
         self.resize(QSize(824, 696).boundedTo(area))
         self.setup_requested = False
-        self.spotify_requested = False
         self.config = dict(config)
         self.defaults = {name: int(code) for name, code in bindings.items()}
         self.keys = self.defaults.copy()
@@ -139,14 +138,11 @@ class Options(QDialog):
         footer = QHBoxLayout()
         self.setup_button = _button("Setup wizard…", self.open_setup)
         footer.addWidget(self.setup_button)
-        title = "Spotify mode" if self.config.get("spotify_enabled") else "Set up Spotify…"
-        self.spotify_button = _button(title, self.open_spotify)
-        footer.addWidget(self.spotify_button)
         footer.addStretch()
         footer.addWidget(_button("Cancel", self.reject))
         save = _button("Save", self.accept)
         save.setObjectName("save")
-        for button in (save, self.setup_button, self.spotify_button):
+        for button in (save, self.setup_button):
             self.sound.committing.connect(button.setDisabled)
         footer.addWidget(save)
         layout.addLayout(footer)
@@ -155,10 +151,6 @@ class Options(QDialog):
 
     def open_setup(self):
         self.setup_requested = True
-        self.accept()
-
-    def open_spotify(self):
-        self.spotify_requested = True
         self.accept()
 
     def _page(self, title):
@@ -259,7 +251,18 @@ class Options(QDialog):
         self._check(page, "fullscreen", "Use full screen", True)
         page.addSpacing(8)
         page.addWidget(_label("Selections and queue", True))
-        self._check(page, "whole", "Use track 00 to start an album (up to 3 tracks in the queue)")
+        queue_row = QHBoxLayout()
+        queue_row.addWidget(QLabel("Maximum songs waiting"))
+        self.queue_limit = QComboBox()
+        self.queue_limit.setAccessibleName("Maximum songs waiting")
+        for count in range(1, MAX_QUEUE_LIMIT + 1):
+            self.queue_limit.addItem(str(count), count)
+        self.queue_limit.setCurrentIndex(self.config.get("queue_limit", DEFAULT_QUEUE_LIMIT) - 1)
+        queue_row.addWidget(self.queue_limit)
+        queue_row.addStretch()
+        page.addLayout(queue_row)
+        page.addWidget(_label("The playing song doesn’t count. Lowering the limit keeps existing requests."))
+        self._check(page, "whole", "Use track 00 to start an album and fill available places")
         self._check(page, "auto", "Queue a complete number without pressing Enter")
         self._check(page, "duplicates", "Allow the same song in the queue more than once")
         self._check(page, "restore", "Restore the queue when the jukebox restarts")
@@ -473,6 +476,7 @@ class Options(QDialog):
         self.config.update({key: box.isChecked() for key, box in self.checks.items()})
         self.config["roots"] = [self.folders.item(i).text() for i in range(self.folders.count())]
         self.config["page_size"] = self.step.currentData()
+        self.config["queue_limit"] = self.queue_limit.currentData()
         self.config["bindings"] = {name: code for name, code in self.keys.items()
                                    if self.defaults[name] != code}
         super().accept()

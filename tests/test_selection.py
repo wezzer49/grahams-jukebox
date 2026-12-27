@@ -194,7 +194,7 @@ class SelectionTests(unittest.TestCase):
         QTest.keyClick(box, K.Key_P)
         self.digits("0")
         QTest.keyPress(box, K.Key_C)
-        QTest.qWait(2200)  # Beyond the former two-second queue shortcut.
+        QTest.qWait(80)  # Releasing before the hold threshold only edits the entry.
         QTest.keyRelease(box, K.Key_C)
         self.assertEqual((box.current, box.queue), ((0, 1), [(0, 2), (0, 3), (0, 4)]))
         self.assertEqual(box.mode, "full")

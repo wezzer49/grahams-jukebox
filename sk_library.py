@@ -121,7 +121,7 @@ def _number(value: str) -> int:
 def _names(root: Path, folder: Path) -> tuple[str, str]:
     parts = folder.relative_to(root).parts
     if not parts:
-        return "Various", "Singles"
+        return "Various", "Loose tracks"
     if len(parts) == 1:
         artist, separator, album = folder.name.partition(" - ")
         if separator and artist and album:
@@ -142,7 +142,7 @@ def _album(root: Path, folder: Path, files: list[Path], cover: Path | None, read
         def unique(field):
             return {t[field] for t in tags.values() if t.get(field)}
 
-        # Keep a folder of unrelated singles together even when their tags differ.
+        # Keep loose tracks together even when their tags differ.
         albums = unique("album")
         if len(albums) == 1:
             title = next(iter(albums))

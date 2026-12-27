@@ -105,8 +105,10 @@ class AlbumBrowserTests(unittest.TestCase):
             self.assertNotIn('Various Artists', labels)
             self.assertIn('Artist 2', labels)
 
-    def test_keypad_opens_album_and_singles_still_shows_tracks(self):
+    def test_keypad_opens_album_and_slash_leaves_grid_unchanged(self):
         box = self.box
+        self.assertNotIn('Singles', box.keys)
+        self.assertNotIn('Help', box.keys)
         for theme in THEMES:
             with self.subTest(theme=theme):
                 box.config['theme'] = theme
@@ -115,7 +117,19 @@ class AlbumBrowserTests(unittest.TestCase):
                 self.assertEqual((box.mode, box.focus), ('full', 2))
                 self.assertIn('Hidden song', self.paint())
                 QTest.keyClick(box, Qt.Key.Key_C)
-                self.assertNotIn('Hidden song', self.paint())
                 QTest.keyClick(box, Qt.Key.Key_Slash)
-                self.assertEqual(box.mode, 'singles')
-                self.assertTrue(any('Hidden song' in str(value) for value in self.paint()))
+                QTest.keyClick(box, Qt.Key.Key_H)
+                self.assertEqual((box.mode, box.focus), ('grid', 2))
+                labels = self.paint()
+                self.assertNotIn('Hidden song', labels)
+                self.assertNotIn('Singles', ' '.join(map(str, labels)))
+                self.assertNotIn('Queue', labels)
+                self.assertNotIn('Find', labels)
+                self.assertIn('C  Cancel', labels)
+                self.assertIn('Hold C to skip', labels)
+                self.assertIn('O  Options', labels)
+                QTest.keyClick(box, Qt.Key.Key_Asterisk)
+                self.assertEqual(box.mode, 'queue')
+                self.assertIn('Queue empty' if theme == 'flipbook' else 'No songs waiting', self.paint())
+                QTest.keyClick(box, Qt.Key.Key_C)
+                self.assertEqual((box.mode, box.focus), ('grid', 2))

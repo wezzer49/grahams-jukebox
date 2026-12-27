@@ -1,6 +1,6 @@
 """Run from the player directory with python3 -B run_tests.py.
 
-Requires Python 3.11+, PySide6 6.8+, NumPy, Segno and FFmpeg with libmp3lame.
+Requires Python 3.11+, PySide6 6.8+, NumPy and FFmpeg with libmp3lame.
 The test player runs offscreen, with no speakers or user settings.
 """
 import os
@@ -43,7 +43,7 @@ def run(source):
         root = Path(directory)
         (root / 'tests').mkdir()
         # Explicit allowlist. Never copy music, artwork, wheels, local settings or previews.
-        for pattern in ('*.py', 'tests/test_*.py', 'com.spotify.Client.flatpakref'):
+        for pattern in ('*.py', 'tests/test_*.py'):
             for path in source.glob(pattern):
                 if path.is_file() and not path.is_symlink():
                     shutil.copyfile(path, root / path.relative_to(source))

@@ -1,16 +1,18 @@
-"""Local request limits and album continuation with the muted demo player."""
+"""Local request limits and album continuation with generated silent tracks."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
 import unittest
+import wave
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from sk_cabinet import DEFAULTS
-from sk_config import defaults, save
+from sk_config import defaults, load, save
 from sk_jukebox import Jukebox
 
 
@@ -25,20 +27,32 @@ class QueueTests(unittest.TestCase):
 
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory()))
+        for i in range(1, 11):
+            folder = root / "Artist" / f"Album {i:02}"
+            folder.mkdir(parents=True)
+            for j in range(1, 4):
+                with wave.open(str(folder / f"{j:02} - Song.wav"), "wb") as wav:
+                    wav.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+                    wav.writeframes(bytes(8 * 8000 * 2))
         config, _ = defaults()
-        config.update(roots=[str(root)], demo=True, usb=False, auto=False, fullscreen=False,
+        config.update(roots=[str(root)], demo=False, usb=False, auto=False, fullscreen=False,
                       cabinet=DEFAULTS | {"Clear": int(CLEAR)})
-        state = root / "settings.json"
-        save(state, config, [])
-        self.box = Jukebox(state=state, silent=True)
-        self.addCleanup(self.close)
+        self.state = root / "settings.json"
+        save(self.state, config, [])
+        self.open_player()
+
+    def open_player(self):
+        self.box = Jukebox(state=self.state, silent=True)
+        self.addCleanup(self.close, self.box)
         self.box.show()
         self.wait(lambda: self.box.worker is None)
-        self.assertTrue(self.box.demo)
+        self.assertEqual(len(self.box.songs), 30)
+        return self.box
 
-    def close(self):
-        self.box.close()
-        self.box.deleteLater()
+    def close(self, box):
+        if box.isVisible():
+            box.close()
+        box.deleteLater()
         QTest.qWait(8)
 
     def wait(self, condition):
@@ -73,6 +87,83 @@ class QueueTests(unittest.TestCase):
         b.add(b.songs[:6])
         self.assertEqual(b.current, b.songs[0])
         self.assertEqual(b.queue, b.songs[1:4])
+
+    def test_player_tab_saves_limit_and_cancel_keeps_it(self):
+        from sk_options import Options
+
+        b = self.box
+
+        def player_tab():
+            dialog = Options(b.config, b.defaults, b)
+            self.addCleanup(self.close, dialog)
+            dialog.tabs.setCurrentIndex(1)
+            self.assertEqual(dialog.tabs.tabText(1), "Player")
+            return dialog
+
+        dialog = player_tab()
+        combo = dialog.queue_limit
+        self.assertEqual([combo.itemData(i) for i in range(combo.count())], list(range(1, 11)))
+        self.assertEqual(combo.currentData(), 3)
+        combo.setCurrentIndex(9)
+        dialog.accept()
+        b.configure(dialog.config)
+        self.assertEqual(load(self.state)[0]["queue_limit"], 10)
+
+        reopened = player_tab()
+        self.assertEqual(reopened.queue_limit.currentData(), 10)
+        reopened.queue_limit.setCurrentIndex(0)
+        reopened.reject()
+        self.assertEqual(b.config["queue_limit"], 10)
+        self.assertEqual(load(self.state)[0]["queue_limit"], 10)
+
+    def test_limit_defaults_to_three_and_validates_saved_values(self):
+        state = self.state.with_name("old-settings.json")
+        state.write_text("{}")
+        self.assertEqual(load(state)[0]["queue_limit"], 3)
+        for value, expected in ((0, 1), (7, 7), (99, 10), ("5", 3), (True, 3)):
+            with self.subTest(value=value):
+                save(state, dict(self.box.config, queue_limit=value), [])
+                self.assertEqual(load(state)[0]["queue_limit"], expected)
+
+    def test_one_to_ten_waiting_excludes_current_and_restores_full_queue(self):
+        b = self.box
+        b.configure(dict(b.config, queue_limit=1))
+        self.request("0100", "0201")
+        self.assertEqual((b.current, b.queue), ((0, 0), [(0, 1)]))
+        self.assertIn("full", b.message.lower())
+        b.configure(dict(b.config, queue_limit=10))
+        b.add(b.songs[2:14])
+        self.assertEqual((b.current, b.queue), (b.songs[0], b.songs[1:11]))
+        b.close()
+        b = self.open_player()
+        self.assertEqual(b.config["queue_limit"], 10)
+        self.assertEqual((b.current, b.queue), (b.songs[0], b.songs[1:11]))
+        self.assertEqual(b.audio.cued, Path(b.path(b.current)))
+        self.assertTrue(b.audio.paused)
+        QTest.keyClick(b, K.Key_Return)
+        self.assertIsNone(b.audio.cued)
+        self.assertEqual((b.current, b.queue), (b.songs[0], b.songs[1:11]))
+
+    def test_lowering_limit_preserves_requests_until_below_limit(self):
+        b = self.box
+        b.configure(dict(b.config, queue_limit=5))
+        b.add(b.songs[:6])
+        b.configure(dict(b.config, queue_limit=2))
+        self.assertEqual((b.current, b.queue), (b.songs[0], b.songs[1:6]))
+        b.refresh()
+        self.wait(lambda: b.worker is None)
+        self.assertEqual((b.current, b.queue), (b.songs[0], b.songs[1:6]))
+        b.close()
+        b = self.open_player()
+        self.assertEqual(b.config["queue_limit"], 2)
+        self.assertTrue(b.audio.paused)
+        for i in range(4):
+            b.add([b.songs[6]])
+            self.assertIn("full", b.message.lower())
+            self.assertEqual((b.current, b.queue), (b.songs[i], b.songs[i+1:6]))
+            QTest.keyClick(b, K.Key_N)
+        b.add([b.songs[6]])
+        self.assertEqual((b.current, b.queue), (b.songs[4], b.songs[5:7]))
 
     def test_album_request_fills_only_free_places_and_skips_duplicates(self):
         b = self.box
@@ -124,6 +215,55 @@ class QueueTests(unittest.TestCase):
         self.assertEqual((b.mode, b.current, b.queue), ("grid", (0, 0), [(2, 1), (3, 2)]))
         b.audio.finished.emit()
         self.assertEqual((b.current, b.queue), ((2, 1), [(3, 2)]))
+
+    def test_two_second_hold_skips_once_without_editing_track_number(self):
+        b = self.box
+        self.request("0101", "0201", "0301", "0401")
+        QTest.keyClicks(b, "02")
+        self.assertEqual(b.hold_clear.interval(), 2000)
+        self.assertTrue(b.hold_clear.isSingleShot())
+        QTest.keyPress(b, K.Key_C)
+        QTest.qWait(1500)
+        self.assertEqual((b.current, b.digits), ((0, 0), "0402"))
+        self.wait(lambda: b.current == (1, 0))
+        self.assertFalse(b.hold_clear.isActive())
+        for kind in (QEvent.Type.KeyRelease, QEvent.Type.KeyPress):
+            event = QKeyEvent(kind, int(K.Key_C), Qt.KeyboardModifier.NoModifier, "", True, 1)
+            self.app.sendEvent(b, event)
+        self.assertFalse(b.hold_clear.isActive())
+        QTest.keyRelease(b, K.Key_C)
+        self.assertEqual((b.mode, b.digits), ("full", "0402"))
+        self.assertEqual((b.current, b.queue), ((1, 0), [(2, 0), (3, 0)]))
+        QTest.keyClick(b, K.Key_C)
+        self.assertEqual(b.digits, "040")
+
+    def test_learned_hold_skips_only_the_track_present_at_press(self):
+        b = self.box
+        b.hold_clear.setInterval(50)
+        self.request("0101", "0201", "0301", "0401")
+        QTest.keyPress(b, CLEAR)
+        b.audio.finished.emit()
+        self.wait(lambda: not b.hold_clear.isActive())
+        QTest.keyRelease(b, CLEAR)
+        self.assertEqual((b.current, b.queue), ((1, 0), [(2, 0), (3, 0)]))
+        QTest.keyPress(b, CLEAR)
+        self.wait(lambda: not b.hold_clear.isActive())
+        QTest.keyRelease(b, CLEAR)
+        self.assertEqual((b.current, b.queue), ((2, 0), [(3, 0)]))
+        self.assertEqual((b.mode, b.digits), ("full", "04"))
+
+    def test_hold_without_a_current_track_leaves_restored_queue_stopped(self):
+        b = self.box
+        b.queue = b.songs[:3]
+        b.hold_clear.setInterval(50)
+        QTest.keyClicks(b, "020")
+        QTest.keyPress(b, CLEAR)
+        self.wait(lambda: not b.hold_clear.isActive())
+        QTest.keyRelease(b, CLEAR)
+        self.assertEqual((b.mode, b.digits), ("full", "020"))
+        self.assertEqual((b.current, b.queue), (None, b.songs[:3]))
+        QTest.keyClick(b, CLEAR)
+        self.assertEqual(b.digits, "02")
 
     def test_added_confirmation_follows_latest_waiting_code(self):
         b = self.box

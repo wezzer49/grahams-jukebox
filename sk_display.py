@@ -160,19 +160,13 @@ class Display:
             p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
             self.p = p
             h = self.logical_height
-            flip = self.skin is _FLIPBOOK and not self.spotify and self.mode != 'saver'
+            flip = self.skin is _FLIPBOOK and self.mode != 'saver'
             if flip:
                 from sk_flipbook import body
                 now = time.monotonic()
                 self.motion.frame(self, now)
             elif self.motion.timer.isActive():
                 self.motion.reset()
-            if self.spotify:
-                from sk_spotify_screen import draw
-                self.regions = []
-                self._body_size = None
-                draw(self, h)
-                return
             top = h - 182
             # The cabinet's low-power PC need only redraw the moving meter
             # and timeline during playback. Preserve the artwork hit areas.
@@ -186,9 +180,9 @@ class Display:
             if self.mode == 'saver':
                 self.saver(h)
                 return
-            if flip and self.mode in ('singles', 'queue'):
+            if flip and self.mode == 'queue':
                 body(self, h, self.motion)
-            elif self.mode in ('help', 'about', 'queue', 'singles'):
+            elif self.mode in ('about', 'queue'):
                 self.list_screen(top)
             elif not self.albums:
                 self.text(Box(10, top / 2 - 60, 1260, 54),
@@ -388,7 +382,7 @@ class Display:
         paged = len(album.tracks) > capacity
         if self.config['whole']:
             rect = Box(638, bottom - 44, 449 if paged else 614, 34)
-            self.track_line(rect, '0' * self.width_track(i), 'Start album (up to 3 waiting)', self.row == -1, False, 65)
+            self.track_line(rect, '0' * self.width_track(i), self.start_album_label, self.row == -1, False, 65)
             self.hit(rect, lambda _: self.all_tracks())
         if paged:
             # Keep the range visible without crowding the album and track fields.
@@ -411,7 +405,7 @@ class Display:
         if self.skin is not _CLASSIC:
             self.p.fillRect(Box(10, 10, 1260, 72), QColor(self.skin.panel))
         self.border(Box(10, 10, 1260, bottom - 10))
-        title = dict(help='Program keys', about=APP_NAME, singles='Singles', queue='Track List')[self.mode]
+        title = APP_NAME if self.mode == 'about' else 'Track List'
         self.text(Box(42, 21, 790, 48), title, 36, True, title=True)
         self.text(Box(874, 21, 360, 48), self.shortcut('Back') + '   Return to albums', 21, False, RIGHT, self.skin.muted)
         self.hit(Box(810, 21, 425, 48), 'Back')
@@ -420,34 +414,25 @@ class Display:
             lines = [APP_NAME + ' for Linux', 'Based on SalmonKing’s SK Jukebox 4.01',
                      'Independent native implementation with Qt and Python',
                      f'{self.album_count}     {self.track_count}',
-                     'Press H for controls or F12 for options']
+                     'See Options → Keys for controls']
             for i, line in enumerate(lines):
                 self.text(Box(36, bottom / 2 - 100 + 50 * i, 1208, 49), line, 30 if not i else 24, i == 0, MID)
             return
-        help_mode = self.mode == 'help'
-        queue = self.mode == 'queue'
-        items = list(self.keys) if help_mode else self.queue if queue else self.songs
+        items = self.queue
         if not items:
-            self.text(Box(40, bottom / 2 - 35, 1200, 70), 'No songs waiting' if queue else 'No music found', 28, False, MID)
+            self.text(Box(40, bottom / 2 - 35, 1200, 70), 'No songs waiting', 28, False, MID)
             return
         start = min(max(0, self.row - self.list_rows // 2), max(0, len(items) - self.list_rows))
         for n, item in enumerate(items[start:start + self.list_rows]):
             j = start + n
             rect = Box(38, 95 + 35 * n, 1204, 35)
-            if help_mode:
-                self.track_line(rect, self.shortcut(item), item, j == self.row, False, 245)
-            else:
-                a, t = item
-                album = self.albums[a]
-                name = f'{album.artist}    –    {album.tracks[t].title}      ({album.title})'
-                self.track_line(rect, self.code(item), name, j == self.row, item == self.current, 145)
-                if queue:
-                    self.hit(rect, lambda _, r=j: self.highlight(r))
-                else:
-                    self.hit(rect, lambda _, s=item: self.add([s]))
-        action = 'remove selected song' if queue else 'return' if help_mode else 'select song'
+            a, t = item
+            album = self.albums[a]
+            name = f'{album.artist}    –    {album.tracks[t].title}      ({album.title})'
+            self.track_line(rect, self.code(item), name, j == self.row, item == self.current, 145)
+            self.hit(rect, lambda _, r=j: self.highlight(r))
         self.text(Box(42, bottom - 39, 1196, 32),
-                  f'{self.row + 1} / {len(items)}      ↑  ↓   Browse       {self.shortcut("Select")}   {action}',
+                  f'{self.row + 1} / {len(items)}      ↑  ↓   Browse       {self.shortcut("Select")}   remove selected song',
                   20, False, LEFT, self.skin.muted)
 
     def highlight(self, row):
@@ -518,6 +503,10 @@ class Display:
         return self.albums[self.focus].tracks[self.row].title
 
     @property
+    def start_album_label(self):
+        return f'Start album (up to {self.config["queue_limit"]} waiting)'
+
+    @property
     def queue_confirmation(self):
         if self.queue and self.queue[-1] == getattr(self, 'last_queued', None):
             return 'Added to queue  ·  ' + self.code(self.queue[-1])
@@ -538,13 +527,15 @@ class Display:
         self.text(Box(13, y, 274, 55), title, 34 if skin is _MIDNIGHT else 42,
                   skin is not _CLASSIC, MID, skin.accent, skin is _CLASSIC, title=True)
         self.hit(Box(10, y, 280, 162), 'Track list')
-        codes = [self.code(song) for song in self.queue[:16]]
-        cols = max(1, 21 // (len(codes[0]) + 1)) if codes else 4
-        for r in range(4):
+        codes = [self.code(song) for song in self.queue]
+        # Keep the final line clear for the confirmation, even with ten requests.
+        rows = 3 if self.queue_confirmation else 4
+        width = max(map(len, codes), default=4) + 1
+        cols = max(21 // width, math.ceil(len(codes) / rows), 1)
+        size = min(19, 410 // (cols * width - 1))
+        for r in range(rows):
             chunk = codes[r * cols:(r + 1) * cols]
-            if r == 3 and len(self.queue) > 4 * cols:
-                chunk[-1:] = ['…']
-            self.text(Box(21, y + 61 + r * 23, 258, 22), ' '.join(chunk), 19, False, LEFT, skin.accent, True)
+            self.text(Box(21, y + 61 + r * 23, 258, 22), ' '.join(chunk), size, False, LEFT, skin.accent, True)
         if self.queue_confirmation:
             self.text(Box(16, y + 126, 268, 28), self.queue_confirmation, 19, True, MID, skin.selected)
         self.border(Box(310, y, 960, 162))
@@ -587,8 +578,44 @@ class Display:
             self.text(Box(494, y + 82, 765, 30),
                       f'{self.album_count}    •    {self.track_count}      {settings}', 21, False, LEFT, skin.muted)
             self.hit(Box(484, y + 80, 785, 40), 'Options')
-        self.text(Box(494, y + 125, 728, 34), self.status_line(), 19, False, LEFT,
-                  skin.text if self.message or self.digits else skin.muted)
+        status = self.status_line()
+        rect = Box(494, y + 125, 728, 34)
+        if status:
+            self.text(rect, status, 19, False, LEFT, skin.text)
+        else:
+            self.album_controls(rect)
+
+    def album_controls(self, rect):
+        """Mirror the red double-arrow buttons on the front panel."""
+        p = self.p
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        cancel = 'C' if self.cabinet else self.shortcut('Clear')
+        labels = [f'{cancel}  Cancel', f'Hold {cancel} to skip', self.shortcut('Options') + '  Options']
+        metrics = QFontMetricsF(font(18, True, False))
+        widths = [metrics.horizontalAdvance(label) + 4 for label in labels]
+        x = rect.center().x() - (140 + sum(widths) + 40 * len(labels)) / 2
+        y = rect.center().y()
+        for cx, side, action in [(x+14, -1, 'Previous page'), (x+126, 1, 'Next page')]:
+            p.setPen(QPen(QColor('#ff8378'), 1))
+            p.setBrush(QColor('#bb2929'))
+            p.drawEllipse(QPointF(cx, y), 12, 12)
+            p.setPen(QPen(QColor('#fff9ee'), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            for dx in (-3, 3):
+                for dy in (-4, 4):
+                    p.drawLine(QPointF(cx+dx-2*side, y+dy), QPointF(cx+dx+2*side, y))
+            self.hit(Box(cx-17, y-16, 34, 32), action)
+        self.text(Box(x+31, y-15, 78, 30), 'Albums', 18, True, MID)
+        if self.random_on:
+            self.text(Box(x-104, y-15, 94, 30), 'Random', 17, True, MID, self.skin.accent)
+        x += 140
+        for label, width in zip(labels, widths):
+            p.fillRect(Box(x+20, y-9, 1, 18), QColor(self.skin.rule))
+            area = Box(x+40, y-15, width, 30)
+            self.text(area, label, 18, True, MID)
+            x += 40 + width
+        self.hit(area, 'Options')
+        p.restore()
 
     def status_line(self):
         status = self.message
@@ -606,12 +633,4 @@ class Display:
                 status = f'{prompt}     ·     {back} to {action}'
             else:
                 status = f'{self.selection_text()}      ·      {back} to delete the last digit'
-        if not status and getattr(self, 'cabinet', None):
-            status = '◀▶ Albums   Red Select   C Delete digit or go back'
-            if self.config.get('spotify_enabled'):
-                status += '   Hold 0 Spotify'
-        if not status:
-            prefix = ('DEMO     ' if self.demo and self.current else '') + ('RANDOM     ' if self.random_on else '')
-            status = (prefix + f'{self.shortcut("Previous page")} / {self.shortcut("Next page")}  Albums      '
-                      + '      '.join(f'{self.shortcut(k)}  {k}' for k in ('Find', 'Singles', 'Options', 'Help')))
         return status

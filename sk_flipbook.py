@@ -8,7 +8,6 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QLinearGradient, QPaint
                            QPen, QPixmap, QPolygonF)
 
 from sk_brand import APP_NAME
-from sk_config import QUEUE_LIMIT
 from sk_disc import draw_disc
 from sk_display import LEFT, MID, RIGHT, clock_text
 from sk_library import next_on_album
@@ -24,6 +23,8 @@ GREY = '#abbdb9'
 MINT = '#71e2cb'
 TOP, LEFT_EDGE, WIDTH = 86, 28, 1224
 SPINE = WIDTH / 2
+UP_NEXT_ROWS = 3
+UP_NEXT_SECONDS = 5.
 
 
 def gradient(x, y, x1, y1, *stops):
@@ -248,15 +249,14 @@ def spread(view, height, extension):
         row(j, album.tracks[j].title, 72 + (j-start)*line - shift, line)
     p.restore()
     if view.config['whole']:
-        row(-1, 'Start album (up to 3 waiting)', height-51, 36)
+        row(-1, view.start_album_label, height-51, 36)
 
 
-def song_index(view, height):
+def queue_pages(view, height):
     p = view.p
-    queue = view.mode == 'queue'
-    items = view.queue if queue else view.songs
+    items = view.queue
     if not items:
-        label(p, Box(32, height/2-67, 550, 56), 'Queue empty' if queue else 'No music found', 33, INK, align=MID)
+        label(p, Box(32, height/2-67, 550, 56), 'Queue empty', 33, INK, align=MID)
         label(p, Box(32, height/2-7, 550, 50), 'Return to albums', 22, FAINT, align=MID)
         view.hit(Box(LEFT_EDGE, TOP, SPINE, height), 'Back')
         return
@@ -278,8 +278,7 @@ def song_index(view, height):
                 label(p, Box(x, (height+s)/2-20, w, 38), heading, 26, INK, align=MID)
                 label(p, Box(x, (height+s)/2+18, w, 30), detail, 20, FAINT, False, MID)
             break
-        title = 'Play queue' if queue else 'Singles'
-        label(p, Box(x, 12, 290, 40), title, 26, INK)
+        label(p, Box(x, 12, 290, 40), 'Play queue', 26, INK)
         label(p, Box(x+290, 12, w-290, 40), f'{begin+1}–{end} OF {len(items)}', 16, FAINT, align=RIGHT, mono=True)
         p.fillRect(Box(x, 54, w, 2), QColor(INK))
         for n in range(begin, end):
@@ -303,15 +302,14 @@ def song_index(view, height):
             label(p, Box(left, y+line*.49, x+w-left-space, line*.45),
                   view.albums[i].artist, min(18, round(line*.31)), GREY if active else FAINT, False)
             label(p, Box(x+w-space, y, space-9, line), code, 18, LAMP if active else FAINT, align=RIGHT, mono=True)
-            view.hit(rect.translated(LEFT_EDGE, TOP), (lambda _, r=n: view.highlight(r)) if queue
-                     else (lambda _, s=(i,j): view.add([s])))
+            view.hit(rect.translated(LEFT_EDGE, TOP), lambda _, r=n: view.highlight(r))
 
 
 def print_pages(view, height, extension):
     p = view.p
     paper(p, height)
-    if view.mode in ('singles', 'queue'):
-        song_index(view, height)
+    if view.mode == 'queue':
+        queue_pages(view, height)
     elif view.mode == 'full':
         spread(view, height, extension)
     else:
@@ -360,17 +358,15 @@ def brand(view, h):
         panel(p, readout, '#101e21', 7, '#43585a')
         view.selection_display(readout.adjusted(14, 0, -14, 0), 30)
     else:
-        for x, name, mode, action in [(384, 'Albums', 'grid', 'Back'), (524, 'Singles', 'singles', 'Singles'),
-                                      (664, 'Queue', 'queue', 'Track list')]:
-            label(p, Box(x, 11, 134, 60), name, 23, WHITE if view.mode == mode else GREY, align=MID)
-            if view.mode != mode:
-                view.hit(Box(x, 8, 134, 60), action)
-            else:
-                panel(p, Box(x+26, 63, 82, 4), FIRE, 2)
-        if view.mode in ('singles', 'queue'):
-            length = len(view.queue if view.mode == 'queue' else view.songs)
+        if view.mode == 'queue':
+            back = Box(527, 18, 226, 46)
+            panel(p, back, '#283d40', 7, '#607174')
+            label(p, back, '‹  Back to albums', 22, WHITE, align=MID)
+            view.hit(back, 'Back')
+            length = len(view.queue)
             page, total = view.row//view.list_rows+1, max(1, math.ceil(length/view.list_rows))
         else:
+            label(p, Box(510, 10, 260, 60), 'Albums', 24, WHITE, align=MID)
             size = view.config['page_size']
             page, total = view.page//size+1, max(1, math.ceil(len(view.albums)/size))
         label(p, Box(825, 10, 290, 61), f'PAGE  {page:02} / {total:02}', 19, WHITE, align=RIGHT, mono=True, spacing=.5)
@@ -499,8 +495,12 @@ def deck(view, h, status, motion=None):
             view.hit(Box(20, y+86, 669, 40), 'Options')
     meter(p, view.audio.levels, 718, y+111)
     view.hit(Box(696, y+16, 261, 110), 'Pause')
+    first = motion.queue_start(view.queue) if motion else 0
+    count, limit = len(view.queue), view.config['queue_limit']
+    end = min(first + UP_NEXT_ROWS, count)
+    capacity = f'{count}/{limit}' if count <= limit else f'{count} waiting'
     label(p, Box(986, y+12, 152, 30), 'UP NEXT', 16, LAMP, spacing=1.7)
-    label(p, Box(1143, y+12, 109, 30), f'{len(view.queue)}/{QUEUE_LIMIT}', 18, WHITE, align=RIGHT, mono=True)
+    label(p, Box(1143, y+12, 109, 30), capacity, 18, WHITE, align=RIGHT, mono=True)
     view.hit(Box(960, y+12, 310, 120), 'Track list')
     moving = []
     group = []
@@ -523,11 +523,9 @@ def deck(view, h, status, motion=None):
             up_next(Box(986, y+72, 268, 31), i, j, 20, True)
         else:
             label(p, Box(986, y+49, 268, 38), 'Queue empty', 21, GREY, False)
-    for n, (i, j) in enumerate(view.queue[:QUEUE_LIMIT]):
-        code = view.code((i, j))
-        w = max(61, len(code)*11+9)
-        label(p, Box(986, y+45+n*27, w, 26), code, 16, GREY, mono=True)
-        up_next(Box(986+w, y+45+n*27, 269-w, 26), i, j, 18, False)
+    for n, (i, j) in enumerate(view.queue[first:end]):
+        label(p, Box(986, y+45+n*27, 38, 26), f'{first+n+1}.', 16, MINT, mono=True)
+        up_next(Box(1024, y+45+n*27, 231, 26), i, j, 18, False)
     if motion is not None:
         progress = motion.title_progress(tuple(group), max((row[3] for row in moving), default=0))
         for box, face, title, overflow in moving:
@@ -539,15 +537,18 @@ def deck(view, h, status, motion=None):
                            box.height()), LEFT, title)
             p.restore()
     p.fillRect(Box(26, y+144, 1228, 1), QColor('#3b4747'))
-    if view.mode in ('singles', 'queue') and not view.message:
-        action = 'Remove highlighted song' if view.mode == 'queue' else 'Add highlighted song'
-        status = f'↑  ↓   Browse        {view.shortcut("Select")}   {action}        {view.shortcut("Back")}   Albums'
+    if view.mode == 'queue' and not view.message:
+        status = (f'↑  ↓   Browse        {view.shortcut("Select")}   Remove highlighted song'
+                  f'        {view.shortcut("Back")}   Albums')
     status_box = Box(60, y+145, 1160, 36)
     if view.queue_confirmation:
         panel(p, Box(26, y+149, 238, 28), '#183d39', 6, '#37736b')
         label(p, Box(31, y+149, 228, 28), view.queue_confirmation, 17, MINT, align=MID)
         status_box.setLeft(276)
-    label(p, status_box, status, 18, WHITE if view.digits or view.message else GREY, False, MID)
+    if status:
+        label(p, status_box, status, 18, WHITE if view.digits or view.message else GREY, False, MID)
+    else:
+        view.album_controls(status_box)
     p.restore()
 
 
@@ -566,10 +567,29 @@ class Motion:
         self.audio.stop_page_turn()
         self.title_group = ()
         self.title_start = 0.
+        self.queue_items = ()
+        self.queue_first = 0
+        self.queue_change = None
         self.old = self.new = self.flight = self.origin = None
         self.progress = self.extension = 1.
         self.start = self.slide_at = self.fly_at = 0.
         self.target = None
+
+    def queue_due(self):
+        return self.queue_change is not None and time.monotonic() >= self.queue_change
+
+    def queue_start(self, queue):
+        """Show consecutive groups without moving the user's selection or queue."""
+        items = tuple(queue)
+        if items != self.queue_items or self.queue_due():
+            if items != self.queue_items or self.queue_first + UP_NEXT_ROWS >= len(items):
+                self.queue_first = 0
+            else:
+                self.queue_first += UP_NEXT_ROWS
+            self.queue_items = items
+            self.queue_change = time.monotonic() + UP_NEXT_SECONDS if len(items) > UP_NEXT_ROWS else None
+            self.title_group = ()
+        return self.queue_first
 
     def title_progress(self, group, longest):
         """All moving rows reach both ends together at the longest row's pace."""
@@ -580,16 +600,21 @@ class Motion:
         if group != self.title_group:
             self.title_group = group
             self.title_start = now
-        return title_offset(now - self.title_start, longest) / longest
+        elapsed = now - self.title_start
+        if self.queue_change is not None:
+            # Show the beginning for two seconds, then reach the end before
+            # the next group replaces these rows. No sideways rewind needed.
+            return min(1., max(0., (elapsed - 2.) / min(longest / 32., UP_NEXT_SECONDS - 2.75)))
+        return title_offset(elapsed, longest) / longest
 
     @staticmethod
     def key(view):
         return view.mode, view.page, view.focus, view.row, slot_height(view.logical_height)
 
     def before(self, view):
-        if view.config['theme'] != 'flipbook' or view.mode not in ('grid', 'full', 'singles', 'queue'):
+        if view.config['theme'] != 'flipbook' or view.mode not in ('grid', 'full', 'queue'):
             return None
-        if view.mode in ('singles', 'queue') and len(view.queue if view.mode == 'queue' else view.songs) <= view.list_rows:
+        if view.mode == 'queue' and len(view.queue) <= view.list_rows:
             return None
         height = slot_height(view.logical_height)
         if self.new and self.target == self.key(view):

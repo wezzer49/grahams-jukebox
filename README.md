@@ -1,6 +1,6 @@
 # Graham’s Jukebox
 
-A Linux music player for a jukebox cabinet with a USB keypad. Browse up to four album covers at a time. Open an album to see its tracks, choose a song by number and leave up to three more waiting. Once the queue runs out, the player continues through the current album.
+A Linux music player for a jukebox cabinet with a USB keypad. Browse up to four album covers at a time. Open an album to see its tracks, choose a song by number and queue up to ten more. Once the queue runs out, the player continues through the current album.
 
 The player works offline with **your own music**. This repository contains the source, an icon, setup files and tests. It includes no songs, cover art, prerecorded sounds or personal settings.
 
@@ -14,7 +14,7 @@ python3 -m venv --system-site-packages .venv
 .venv/bin/python -B sk_jukebox.py --setup
 ```
 
-Use the setup wizard to teach the cabinet keys and choose Classic, Midnight, Vinyl or Flipbook. You can skip Spotify. For later desktop launches, run `.venv/bin/python -B sk_jukebox.py`.
+Use the setup wizard to teach the cabinet keys and choose Classic, Midnight, Vinyl or Flipbook. For later desktop launches, run `.venv/bin/python -B sk_jukebox.py`.
 
 ### Use an existing folder
 
@@ -30,7 +30,11 @@ Each album appears once as you turn the pages. The last page shows only the rema
 
 The artist appears above the album title. With folder names enabled, the player checks for a consistent artist in the audio tags when the folder gives no artist. This keeps folder titles and selection numbers intact. Numbered compilations show the series above the edition and disc.
 
-In Flipbook, long titles in **Up Next** scroll sideways together after two seconds. They pause and reverse together. Short titles and song numbers stay still.
+## Set the queue length
+
+Open **O → Player → Maximum songs waiting**, choose **1 to 10** and save. The default is three waiting songs plus the one playing. Lowering the limit keeps existing requests and blocks new ones until there is room.
+
+In Flipbook, **Up Next** numbers the waiting songs in playback order. With ten waiting, the panel shows **1–3**, **4–6**, **7–9**, then **10** alone, changing every five seconds before returning to the first three. Long titles scroll sideways together. Short titles and position numbers stay still. Click **Up Next** or **Track List** to open the full queue.
 
 ## Browse long track lists
 
@@ -38,7 +42,7 @@ Open an album and leave the controls idle for two seconds. A list that extends b
 
 ## Pick another track from the same album
 
-Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Each tap of **C** erases one typed digit. With **14** entered, tap C once to leave **1**, again for a blank track field, and once more to return to the page showing that album. Holding C has no extra action.
+Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Each tap of **C** erases one typed digit. With **14** entered, tap C once to leave **1**, again for a blank track field, and once more to return to the page showing that album. Hold **C** for two seconds to skip the current song. A hold leaves any digits you are typing in place.
 
 **Added to queue** shows the latest song code while it waits. To remove a song, open the queue with **L**, highlight the song and press **Enter**.
 
@@ -64,10 +68,13 @@ The scan skips identical sets of tracks, including renamed files. For FLAC with 
 | Pick a song | Type the displayed album number, then the track number, then Enter |
 | Correct a number | Tap C once per digit |
 | Back to albums | Tap C with a blank track field |
-| Queue / singles / find | L / slash / F |
-| Pause or resume / next | P / N |
+| Skip the current song | Hold C or press N |
+| View the queue | L or `*` |
+| Find an artist, album or track | F |
+| Pause or resume | P |
 | Volume | Page Up and Page Down |
-| Settings / help / full screen | F12 / H / F11 |
+| Options | O or F12 |
+| Full screen | F11 |
 
 For example, with ten albums, type **01**, then **02**, then **Enter** for the second song on the first album. Album numbers expand as the library grows. Use the numbers shown on screen.
 
@@ -78,12 +85,6 @@ Run `.venv/bin/python -B install_nuc.py --check` to check the desktop without in
 Cabinet mode (`--nuc`) keeps HDMI for video. Use **Sound** to select a USB device, analogue jack or Bluetooth speaker. Shared audio routing needs `pactl`. Bluetooth needs BlueZ and desktop audio support. Install the system Python GObject bindings with Gio for desktop services, including NetworkManager for Wi-Fi. The optional WirePlumber configuration is for a dedicated account. Check the comments and your device names before using it.
 
 For optional local sounds, supply your own `speaker-check.wav`, `page-turn.wav`, `Greetings/ready.wav` and `Greetings/welcome.wav` beside the program in those relative locations. Restart the player after adding them. The sound settings offer available greetings. These files stay outside version control.
-
-## Optional Spotify mode
-
-Use your own Spotify desktop installation and account. On supported x86-64 systems the wizard can install the client through Flatpak on request. The included Flathub reference is a text file pointing to the installer. Spotify runs separately and supplies the audio.
-
-Use **F8** to switch modes. Start a Jam in Spotify and paste its invite with **Ctrl+V** while in Spotify mode to show the QR code. Treat an active invite as private. The local music library works independently.
 
 ## Test without a music collection
 

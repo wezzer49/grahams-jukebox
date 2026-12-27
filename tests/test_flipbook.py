@@ -16,7 +16,6 @@ from PySide6.QtWidgets import QApplication
 from sk_cabinet import DEFAULTS
 from sk_config import defaults, load, save
 from sk_jukebox import Jukebox
-import sk_spotify
 from sk_themes import preview
 
 
@@ -37,13 +36,9 @@ class FlipbookTests(unittest.TestCase):
         self.state = root / "settings.json"
         config, _ = defaults()
         config.update(roots=[str(self.music)], theme="flipbook", demo=True, page_size=2, auto=False,
-                      usb=False, fullscreen=False, spotify_enabled=True,
+                      usb=False, fullscreen=False,
                       cabinet=DEFAULTS | {"Previous page": int(PREVIOUS), "Next page": int(NEXT)})
         save(self.state, config, [])
-        bus = self.enterContext(patch.object(sk_spotify, "SpotifyBus")).return_value
-        bus.read.return_value = dict(owner=":42.1", state="Paused", title="Example", artist="Band",
-                                     album="", art="", position=0, duration=60000)
-        self.enterContext(patch.object(sk_spotify, "launch", side_effect=AssertionError))
         self.box = box = Jukebox(self.state, silent=True)
         self.addCleanup(self.close)
         box.resize(1280, 1024)
@@ -56,7 +51,7 @@ class FlipbookTests(unittest.TestCase):
 
     def close(self):
         self.box.close()
-        self.wait(lambda: self.box.spotify is None and self.box.worker is None)
+        self.wait(lambda: self.box.worker is None)
         self.box.deleteLater()
         QTest.qWait(8)
 
@@ -177,17 +172,13 @@ class FlipbookTests(unittest.TestCase):
         self.assertEqual(box.current, (0, 0))
         self.settled()
 
-    def test_spotify_interrupt_preserves_local_queue(self):
+    def test_f8_during_turn_leaves_music_and_queue_alone(self):
         box = self.box
         box.add([(0, 0), (1, 0)])
         self.wait(lambda: box.audio.position > 75)
         self.turn(NEXT)
         QTest.keyClick(box, K.Key_F8)
-        self.wait(lambda: box.spotify and box.spotify.track)
-        self.assertTrue(box.audio.paused)
         self.settled()
-        QTest.keyClick(box, K.Key_F8)
-        self.wait(lambda: box.spotify is None)
         self.assertEqual((box.current, box.queue), ((0, 0), [(1, 0)]))
         self.assertFalse(box.audio.paused)
         self.turn(PREVIOUS)
@@ -223,26 +214,25 @@ class FlipbookTests(unittest.TestCase):
         QTest.mouseClick(self.box, Qt.MouseButton.LeftButton, pos=QPoint(x, y))
         self.app.processEvents()
 
-    def test_tabs_track_click_queue_and_return(self):
+    def test_album_track_click_up_next_and_return(self):
         b = self.box
-        self.click(565, 41)
-        self.assertEqual(b.mode, "singles")
-        self.turn(NEXT)
-        self.settled()
-        self.assertEqual(b.row, b.list_rows)
-        song = b.songs[b.row]
         self.click(143, 175)
-        self.assertEqual(b.current, song)
+        self.assertEqual((b.mode, b.focus), ("full", 0))
+        self.click(900, 175)
+        self.assertEqual(b.current, (0, 0))
         b.add([(0, 1), (0, 2)])
-        self.app.processEvents()
-        self.click(741, 40)
+        self.click(430, 42)  # Back to albums
+        self.assertEqual(b.mode, "grid")
+        self.click(660, 40)
+        self.assertEqual(b.mode, "grid")
+        self.click(1110, 922)  # Up Next
         self.assertEqual(b.mode, "queue")
         self.click(160, 238)
         self.assertEqual(b.row, 1)
         QTest.keyClick(b, K.Key_Return)
         self.assertEqual(b.queue, [(0, 1)])
         self.app.processEvents()
-        self.click(430, 42)
+        self.click(640, 42)
         self.assertEqual(b.mode, "grid")
         self.click(1228, 41)
         self.assertIsNotNone(b.motion.old)
