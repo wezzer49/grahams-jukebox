@@ -20,7 +20,7 @@ _VIRTUAL.update({112 + i: int(K.Key_F1) + i for i in range(12)})
 _KEYS = {
     20: ('Previous page', 37), 21: ('Next page', 39), 22: ('Up', 38), 23: ('Down', 40),
     24: ('Select', 13), 25: ('Backspace', 8), 26: ('Back', 27), 27: ('Pause', 80),
-    28: ('Random', 82), 29: ('Next track', 78), 30: ('Clear queue', 67),
+    28: ('Random', 82), 29: ('Next track', 78), 30: ('Clear', 67),
     31: ('Find', 70), 32: ('Jump to artist', 74), 33: ('Track list', 76),
     36: ('Volume up', 33), 37: ('Volume down', 34), 40: ('Forward 5 seconds', 190),
     41: ('Back 5 seconds', 188), 42: ('About', 65), 43: ('Help', 72), 44: ('Quit', 81),

@@ -517,6 +517,12 @@ class Display:
             return 'Start album'
         return self.albums[self.focus].tracks[self.row].title
 
+    @property
+    def queue_confirmation(self):
+        if self.queue and self.queue[-1] == getattr(self, 'last_queued', None):
+            return 'Added to queue  ·  ' + self.code(self.queue[-1])
+        return ''
+
     def footer(self, y):
         skin = self.skin
         if skin is _FLIPBOOK:
@@ -539,6 +545,8 @@ class Display:
             if r == 3 and len(self.queue) > 4 * cols:
                 chunk[-1:] = ['…']
             self.text(Box(21, y + 61 + r * 23, 258, 22), ' '.join(chunk), 19, False, LEFT, skin.accent, True)
+        if self.queue_confirmation:
+            self.text(Box(16, y + 126, 268, 28), self.queue_confirmation, 19, True, MID, skin.selected)
         self.border(Box(310, y, 960, 162))
         self.line(483, y, 483, y + 162)
         self.line(483, y + 122, 1270, y + 122)
@@ -588,16 +596,18 @@ class Display:
             status = 'Reading music…'
         if not status and self.digits:
             cabinet = bool(getattr(self, 'cabinet', None))
-            back = 'Tap C' if cabinet else 'Press ' + self.shortcut('Back')
+            back = 'Tap C' if cabinet else 'Press ' + self.shortcut('Clear')
             if self.mode == 'full':
                 key = 'the red key' if cabinet else self.shortcut('Select')
-                status = f'Press {key} to select     ·     {back} to go back to albums'
+                prompt = f'Press {key} to select'
                 if 0 < len(self.track_entry()) < self.width_track(self.focus):
-                    status = f'Finish the track number     ·     {back} to go back to albums'
+                    prompt = 'Finish the track number'
+                action = 'delete the last digit' if len(self.digits) > self.width_album else 'go back to albums'
+                status = f'{prompt}     ·     {back} to {action}'
             else:
-                status = f'{self.selection_text()}      ·      {back} to cancel'
+                status = f'{self.selection_text()}      ·      {back} to delete the last digit'
         if not status and getattr(self, 'cabinet', None):
-            status = '◀▶ Albums   Red Select   C Cancel   Hold C Clear queue'
+            status = '◀▶ Albums   Red Select   C Delete digit or go back'
             if self.config.get('spotify_enabled'):
                 status += '   Hold 0 Spotify'
         if not status:

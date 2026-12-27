@@ -94,7 +94,7 @@ class AlbumScrollTests(unittest.TestCase):
         b.queue = [(0, 0), (0, 1), (0, 2)]
         self.enterContext(patch('sk_flipbook.time', SimpleNamespace(monotonic=lambda: self.now)))
         start = b.grab().toImage()
-        self.assertEqual(len(b.motion.title_starts), 2)
+        self.assertEqual(len(b.motion.title_group), 2)
         self.now += 1.9
         self.assertEqual(start.copy(986, 582, 269, 82), b.grab().toImage().copy(986, 582, 269, 82))
         self.now += 2
@@ -107,10 +107,36 @@ class AlbumScrollTests(unittest.TestCase):
             self.assertEqual(start.copy(x, y, w, h) == later.copy(x, y, w, h), same)
         b.queue.pop(0)
         b.grab()
-        self.assertEqual(list(b.motion.title_starts.values()), [self.now])
+        self.assertEqual(b.motion.title_start, self.now)
         b.queue.clear()
         b.grab()
-        self.assertFalse(b.motion.title_starts)
+        self.assertFalse(b.motion.title_group)
+
+    def test_three_different_lengths_share_one_turnaround(self):
+        b = self.box
+        b.config['theme'] = 'flipbook'
+        self.enterContext(patch('sk_flipbook.time', SimpleNamespace(monotonic=lambda: self.now)))
+        for n in range(3):
+            b.albums[0].tracks[n].title = 'A long title ' * (4 + n * 2)
+            b.queue.append((0, n))
+            b.grab()
+            self.assertEqual(b.motion.title_start, self.now)
+            self.now += 3
+        with patch('sk_flipbook.title_offset', wraps=title_offset) as offset:
+            b.grab()
+            offset.assert_called_once()
+            elapsed, longest = offset.call_args.args
+            self.assertEqual(elapsed, 3)
+        # Every row pauses at its own end at exactly the same instant.
+        def rows(at):
+            self.now = b.motion.title_start + at
+            image = b.grab().toImage()
+            return [image.copy(1047, 583 + n*27, 208, 26) for n in range(3)]
+        end = 2 + longest / 32
+        self.assertEqual(rows(end), rows(end + 1.9))
+        self.assertEqual(rows(end - 1), rows(end + 3))
+        for before, after in zip(rows(end), rows(end + 3)):
+            self.assertNotEqual(before, after)
 
     def test_next_on_album_scrolls_when_queue_is_empty(self):
         b = self.box
@@ -118,10 +144,10 @@ class AlbumScrollTests(unittest.TestCase):
         b.current = (0, 0)
         b.albums[0].tracks[1].title = 'Long following track ' * 5
         b.grab()
-        self.assertEqual(len(b.motion.title_starts), 1)
+        self.assertEqual(len(b.motion.title_group), 1)
         b.queue = [(1, 0)]
         b.grab()
-        self.assertFalse(b.motion.title_starts)
+        self.assertFalse(b.motion.title_group)
 
     def test_long_albums_scroll_without_changing_selection_and_short_albums_stay_still(self):
         b = self.box

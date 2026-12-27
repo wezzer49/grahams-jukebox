@@ -502,27 +502,18 @@ def deck(view, h, status, motion=None):
     label(p, Box(986, y+12, 152, 30), 'UP NEXT', 16, LAMP, spacing=1.7)
     label(p, Box(1143, y+12, 109, 30), f'{len(view.queue)}/{QUEUE_LIMIT}', 18, WHITE, align=RIGHT, mono=True)
     view.hit(Box(960, y+12, 310, 120), 'Track list')
-    # Keep each row's clock independent. Adding a song must not restart
-    # a title above it, and a newly promoted row starts at the beginning.
-    now = time.monotonic()
-    starts = {}
+    moving = []
+    group = []
 
     def up_next(box, i, j, size, bold):
         title = view.albums[i].tracks[j].title
         face = _font(size, bold, False, False, 0)
-        width = QFontMetricsF(face).horizontalAdvance(title)
-        if motion is None or width <= box.width():
+        overflow = QFontMetricsF(face).horizontalAdvance(title) - box.width()
+        if motion is None or overflow <= 0:
             label(p, box, title, size, WHITE, bold)
-            return
-        key = i, j, title, box.x(), box.y()
-        starts[key] = motion.title_starts.get(key, now)
-        shift = title_offset(now - starts[key], width - box.width())
-        p.save()
-        p.setClipRect(box, Qt.ClipOperation.IntersectClip)
-        p.setFont(face)
-        p.setPen(QColor(WHITE))
-        p.drawText(Box(box.x()-shift, box.y(), width+2, box.height()), LEFT, title)
-        p.restore()
+        else:
+            moving.append((box, face, title, overflow))
+            group.append((i, j, box.x(), box.y(), title))
 
     if not view.queue:
         following = next_on_album(view.albums, view.current, view.bad)
@@ -538,12 +529,25 @@ def deck(view, h, status, motion=None):
         label(p, Box(986, y+45+n*27, w, 26), code, 16, GREY, mono=True)
         up_next(Box(986+w, y+45+n*27, 269-w, 26), i, j, 18, False)
     if motion is not None:
-        motion.title_starts = starts
+        progress = motion.title_progress(tuple(group), max((row[3] for row in moving), default=0))
+        for box, face, title, overflow in moving:
+            p.save()
+            p.setClipRect(box, Qt.ClipOperation.IntersectClip)
+            p.setFont(face)
+            p.setPen(QColor(WHITE))
+            p.drawText(Box(box.x()-progress*overflow, box.y(), box.width()+overflow+2,
+                           box.height()), LEFT, title)
+            p.restore()
     p.fillRect(Box(26, y+144, 1228, 1), QColor('#3b4747'))
     if view.mode in ('singles', 'queue') and not view.message:
         action = 'Remove highlighted song' if view.mode == 'queue' else 'Add highlighted song'
         status = f'↑  ↓   Browse        {view.shortcut("Select")}   {action}        {view.shortcut("Back")}   Albums'
-    label(p, Box(60, y+145, 1160, 36), status, 18, WHITE if view.digits or view.message else GREY, False, MID)
+    status_box = Box(60, y+145, 1160, 36)
+    if view.queue_confirmation:
+        panel(p, Box(26, y+149, 238, 28), '#183d39', 6, '#37736b')
+        label(p, Box(31, y+149, 228, 28), view.queue_confirmation, 17, MINT, align=MID)
+        status_box.setLeft(276)
+    label(p, status_box, status, 18, WHITE if view.digits or view.message else GREY, False, MID)
     p.restore()
 
 
@@ -560,11 +564,23 @@ class Motion:
     def reset(self):
         self.timer.stop()
         self.audio.stop_page_turn()
-        self.title_starts = {}
+        self.title_group = ()
+        self.title_start = 0.
         self.old = self.new = self.flight = self.origin = None
         self.progress = self.extension = 1.
         self.start = self.slide_at = self.fly_at = 0.
         self.target = None
+
+    def title_progress(self, group, longest):
+        """All moving rows reach both ends together at the longest row's pace."""
+        if not longest:
+            self.title_group = ()
+            return 0.
+        now = time.monotonic()
+        if group != self.title_group:
+            self.title_group = group
+            self.title_start = now
+        return title_offset(now - self.title_start, longest) / longest
 
     @staticmethod
     def key(view):

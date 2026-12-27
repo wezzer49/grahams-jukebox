@@ -197,6 +197,15 @@ class CabinetStartupTests(unittest.TestCase):
         self.assertEqual((box.mode, box.digits), ("full", "01"))
         self.press(DIGITS["0"], DIGITS["3"], SELECT)
         self.assertEqual(box.queue, [(0, 2)])
+        # The learned Clear key removes one track digit per tap.
+        for entry in ("0", "01"):
+            with self.subTest(entry=entry):
+                self.press(*(DIGITS[d] for d in entry))
+                self.assertEqual(box.digits, "01" + entry)
+                for remaining in range(len(entry)-1, -1, -1):
+                    self.press(CLEAR)
+                    self.assertEqual((box.mode, box.focus, box.digits), ("full", 0, "01" + entry[:remaining]))
+                self.assertEqual((box.current, box.queue), ((0, 1), [(0, 2)]))
         self.press(CLEAR, *(DIGITS[d] for d in "0203"), SELECT)
         self.assertEqual(box.queue, [(0, 2), (1, 2)])
         self.network.current.assert_called_once_with()

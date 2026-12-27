@@ -30,7 +30,7 @@ Each album appears once as you turn the pages. The last page shows only the rema
 
 The artist appears above the album title. With folder names enabled, the player checks for a consistent artist in the audio tags when the folder gives no artist. This keeps folder titles and selection numbers intact. Numbered compilations show the series above the edition and disc.
 
-In Flipbook, long titles in **Up Next** start scrolling sideways after two seconds. They pause at the end and return to the start. Short titles and song numbers stay still.
+In Flipbook, long titles in **Up Next** scroll sideways together after two seconds. They pause and reverse together. Short titles and song numbers stay still.
 
 ## Browse long track lists
 
@@ -38,7 +38,9 @@ Open an album and leave the controls idle for two seconds. A list that extends b
 
 ## Pick another track from the same album
 
-Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Tap **C** to return to the same album page. If you entered the number of an album on a different page, C takes you to a page showing that album. Holding C for two seconds clears the waiting queue.
+Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Each tap of **C** erases one typed digit. With **14** entered, tap C once to leave **1**, again for a blank track field, and once more to return to the page showing that album. Holding C has no extra action.
+
+**Added to queue** shows the latest song code while it waits. To remove a song, open the queue with **L**, highlight the song and press **Enter**.
 
 ## Import albums from a USB drive
 
@@ -60,8 +62,8 @@ The scan skips identical sets of tracks, including renamed files. For FLAC with 
 | --- | --- |
 | Browse album pages | Left and right arrows |
 | Pick a song | Type the displayed album number, then the track number, then Enter |
-| Back to albums | Tap C |
-| Clear waiting songs | Hold C for two seconds |
+| Correct a number | Tap C once per digit |
+| Back to albums | Tap C with a blank track field |
 | Queue / singles / find | L / slash / F |
 | Pause or resume / next | P / N |
 | Volume | Page Up and Page Down |

@@ -322,6 +322,8 @@ class SetupTests(unittest.TestCase):
         self.press(K.Key_N, K.Key_F, K.Key_X)  # Only track 02 and Select.
         self.assertEqual(box.queue, [(0, 1)])
         self.press(K.Key_N, K.Key_E, K.Key_Backspace)
+        self.assertEqual((box.mode, box.digits), ('full', '010'))
+        self.press(K.Key_Backspace, K.Key_Backspace)
         self.assertEqual(box.mode, 'grid')
         self.assertFalse(box.digits)
         self.assertEqual(box.queue, [(0, 1)])

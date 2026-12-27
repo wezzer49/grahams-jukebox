@@ -110,7 +110,7 @@ class QueueTests(unittest.TestCase):
             self.assertFalse(b.queue)
             self.assertFalse(b.bad)
 
-    def test_learned_clear_taps_cancel_input_and_holds_clear_only_waiting_songs(self):
+    def test_learned_clear_never_deletes_waiting_songs(self):
         b = self.box
         self.request("0101", "0302", "0403")
         QTest.keyClick(b, CLEAR)
@@ -119,11 +119,28 @@ class QueueTests(unittest.TestCase):
         QTest.keyClick(b, CLEAR)
         self.assertEqual((b.mode, b.digits), ("grid", ""))
         self.assertEqual((b.current, b.queue), ((0, 0), [(2, 1), (3, 2)]))
-        b.hold_clear.setInterval(50)
-        QTest.keyPress(b, CLEAR)
-        self.wait(lambda: not b.hold_clear.isActive())
-        QTest.keyRelease(b, CLEAR)
-        self.assertIsNone(self.app.activeModalWidget())
-        self.assertEqual((b.current, b.queue), ((0, 0), []))
+        QTest.keyClick(b, K.Key_L)
+        QTest.keyClick(b, CLEAR)
+        self.assertEqual((b.mode, b.current, b.queue), ("grid", (0, 0), [(2, 1), (3, 2)]))
         b.audio.finished.emit()
-        self.assertEqual((b.current, b.queue), ((0, 1), []))
+        self.assertEqual((b.current, b.queue), ((2, 1), [(3, 2)]))
+
+    def test_added_confirmation_follows_latest_waiting_code(self):
+        b = self.box
+        self.request("0101")
+        self.assertFalse(b.queue_confirmation)
+        self.request("0201")
+        b.deadline = 0
+        b.tick()
+        self.assertEqual(b.queue_confirmation, "Added to queue  ·  0201")
+        self.request("0302")
+        QTest.keyClick(b, CLEAR)
+        self.assertEqual(b.queue_confirmation, "Added to queue  ·  0302")
+        b.audio.finished.emit()
+        self.assertEqual(b.queue_confirmation, "Added to queue  ·  0302")
+        b.audio.finished.emit()
+        self.assertFalse(b.queue_confirmation)
+        self.request("0401")
+        QTest.keyClick(b, K.Key_L)
+        QTest.keyClick(b, K.Key_Return)
+        self.assertFalse(b.queue_confirmation)

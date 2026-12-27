@@ -88,15 +88,11 @@ class ModeTests(unittest.TestCase):
         self.assertEqual((track['artist'], track['title']), ('Example', 'Night Drive'))
         self.assertFalse(self.box.grab().isNull())
 
-    def test_long_clear_protects_local_queue_and_nine_is_a_digit_on_return(self):
+    def test_clear_protects_local_queue_and_nine_is_a_digit_on_return(self):
         b = self.box
         self.queue_album()
         self.press(K.Key_F8)
         self.active()
-        b.hold_clear.setInterval(40)
-        QTest.keyPress(b, K.Key_C)
-        self.wait(lambda: not b.hold_clear.isActive())
-        QTest.keyRelease(b, K.Key_C)
         self.assertIsNotNone(b.spotify)
         self.assertEqual(b.queue, [(0, 1), (0, 2)])
         self.press(K.Key_9)

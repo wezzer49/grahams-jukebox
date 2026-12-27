@@ -274,7 +274,7 @@ class Setup(QDialog):
                             else f'{count} buttons learned')
         self.note.setText('     •     '.join(f'{name}   {key_name(self.keys[name])}'
                                            for name in ('Select', 'Previous page', 'Next page', 'Clear')))
-        self.feedback.setText('Tap C to cancel a selection. Hold C for 2 seconds to clear waiting tracks.')
+        self.feedback.setText('Tap C to delete one digit. With the track number blank, tap C to go back.')
         self.go.setText('Save buttons' if self.buttons_only else 'Continue')
         self.hint.setText('Press Select to save.' if self.buttons_only else 'Press Select to choose a theme.')
         self.go.setFocus()

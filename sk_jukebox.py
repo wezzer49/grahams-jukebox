@@ -98,11 +98,6 @@ class Jukebox(Display, QWidget):
         self.hold_zero.setSingleShot(True)
         self.hold_zero.setInterval(2000)
         self.hold_zero.timeout.connect(self.enter_spotify)
-        self.hold_clear = QTimer(self)
-        self.hold_clear.setSingleShot(True)
-        self.hold_clear.setInterval(2000)
-        self.hold_clear.setTimerType(Qt.TimerType.PreciseTimer)
-        self.hold_clear.timeout.connect(self.clear_queue)
         self.keyboard()
         self.clock = QTimer(self)
         self.clock.timeout.connect(self.tick)
@@ -164,6 +159,7 @@ class Jukebox(Display, QWidget):
             self.current = restored.pop(0)
             self.audio.cue(Path(self.path(self.current)))
         self.queue = restored[:QUEUE_LIMIT]
+        self.last_queued = None
         if now and self.current is None:
             self.audio.stop()
         self.bad.clear()
@@ -204,7 +200,6 @@ class Jukebox(Display, QWidget):
     def closeEvent(self, event):
         self.greeting.cancel()
         self.motion.reset()
-        self.hold_clear.stop()
         self.hold_zero.stop()
         if self.spotify:
             self.closing = True
@@ -237,7 +232,6 @@ class Jukebox(Display, QWidget):
             return
         if self.mode == 'full' and self.track_scroll.limit:
             if (self.browsing_track or len(self.digits) > self.width_album or
-                    self.hold_clear.isActive() or
                     not self.isVisible() or self.isMinimized() or QApplication.mouseButtons() or
                     QApplication.activeModalWidget() or QApplication.activePopupWidget()):
                 self.track_scroll.pause()
@@ -252,7 +246,7 @@ class Jukebox(Display, QWidget):
             scale, _, top = self.transform_values()
             y = int(top + (self.logical_height - 177) * scale)
             self.update(0, y, self.width(), self.height() - y)
-        elif self.motion.title_starts and not self.motion.timer.isActive():
+        elif self.motion.title_group and not self.motion.timer.isActive():
             # Restored and paused queues still need to reveal long titles.
             scale, left, top = self.transform_values()
             x = int(left + 980 * scale)
@@ -447,7 +441,7 @@ class Jukebox(Display, QWidget):
         if not songs:
             return
         if len(self.queue) >= QUEUE_LIMIT:
-            self.notice(f'Queue full · {QUEUE_LIMIT} songs waiting. Hold C for 2 seconds to clear.')
+            self.notice(f'Queue full · {QUEUE_LIMIT} songs waiting.')
             return
         # On an idle player the first selection starts immediately.
         space = QUEUE_LIMIT - len(self.queue) + (1 if self.current is None else 0)
@@ -463,13 +457,18 @@ class Jukebox(Display, QWidget):
         if not accepted:
             self.notice('Already playing or queued')
             return
+        added = accepted[:space]
+        waiting = self.current is not None or bool(self.queue) or len(added) > 1
+        self.last_queued = added[-1] if waiting else None
         if len(accepted) > space:
             self.notice(f'Added {space} · Queue full ({QUEUE_LIMIT} waiting)')
-        elif len(accepted) == 1:
-            self.notice('Selected  ' + self.describe(accepted[0]))
+        elif len(added) > 1:
+            self.notice(f'{len(added)} tracks selected')
+        elif waiting:
+            self.message = ''  # The queue panel keeps its own confirmation visible.
         else:
-            self.notice(f'{len(accepted)} tracks selected')
-        self.queue.extend(accepted[:space])
+            self.notice('Selected  ' + self.describe(added[0]))
+        self.queue.extend(added)
         if not self.current:
             self.advance()
         else:
@@ -486,16 +485,6 @@ class Jukebox(Display, QWidget):
             self.notice('Removed  ' + self.describe(self.queue.pop(self.row)))
             self.row = max(0, min(self.row, len(self.queue) - 1))
             self.persist()
-
-    def clear_queue(self):
-        if self.spotify:
-            return
-        self.pending.clear()
-        self.queue.clear()
-        if self.mode == 'queue':
-            self.row = 0
-        if self.persist():
-            self.notice('Queue cleared')
 
     def failed(self, reason):
         if self.current:
@@ -541,7 +530,6 @@ class Jukebox(Display, QWidget):
             return
         from sk_spotify import SpotifyMode
         self.hold_zero.stop()
-        self.hold_clear.stop()
         self.message = ''
         self.motion.reset()
         self.grid()
@@ -561,7 +549,6 @@ class Jukebox(Display, QWidget):
         self.route.spotify_mode(False)
         self.spotify.deleteLater()
         self.spotify = None
-        self.hold_clear.stop()
         self.regions = []
         if self.closing:
             self.close()
@@ -761,8 +748,15 @@ class Jukebox(Display, QWidget):
                 self.advance()
         elif action == 'Next track':
             self.advance()
-        elif action == 'Clear queue':
-            self.clear_queue()
+        elif action == 'Clear':
+            # Only erase digits typed here. Never delete a queue row or the
+            # album prefix when returning from an open track list.
+            if ((self.mode == 'full' and len(self.digits) > self.width_album)
+                    or (self.mode == 'grid' and self.digits)):
+                self.backspace()
+            else:
+                self.message = ''
+                self.grid()
         elif action in ('Find', 'Jump to artist'):
             self.find(action == 'Jump to artist')
         elif action in ('Track list', 'Queue shortcut'):
@@ -805,8 +799,6 @@ class Jukebox(Display, QWidget):
             return target
         if K.Key_0 <= key <= K.Key_9:
             return chr(key)
-        if key == K.Key_C and self.actions.get(key) == 'Clear queue':
-            return 'Clear'
         return None
 
     def keyPressEvent(self, event):
@@ -830,11 +822,6 @@ class Jukebox(Display, QWidget):
         if self.hold_zero.isActive() and target != '0':
             self.hold_zero.stop()
             self.digit('0')
-        if target == 'Clear':
-            if not event.isAutoRepeat():
-                self.hold_clear.start()
-            return
-        self.hold_clear.stop()
         if not target and key == K.Key_F8 and key not in self.actions:
             if not event.isAutoRepeat():
                 self.run_action('Spotify mode')
@@ -876,18 +863,9 @@ class Jukebox(Display, QWidget):
             self.hold_zero.stop()
             self.digit('0')
             return
-        if target == 'Clear' and self.hold_clear.isActive():
-            self.hold_clear.stop()
-            if self.spotify:
-                self.spotify.leave()
-            else:
-                self.grid()
-                self.notice('Selection cleared', 1.3)
-            return
         super().keyReleaseEvent(event)
 
     def focusOutEvent(self, event):
-        self.hold_clear.stop()
         self.hold_zero.stop()
         super().focusOutEvent(event)
 
