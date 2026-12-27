@@ -111,7 +111,7 @@ class OriginalPubTests(unittest.TestCase):
         self.assertIn('Item 4.2', labels)
         self.assertNotIn('Title 1', labels)
 
-    def test_card_stays_in_place_for_play_queue_correction_and_cancel(self):
+    def test_play_and_queue_clear_the_highlight_for_another_album(self):
         b = self.box
         with patch('sk_flipbook.spread', side_effect=AssertionError('Separate track page')), \
                 patch.object(b.audio, 'play') as play:
@@ -126,15 +126,31 @@ class OriginalPubTests(unittest.TestCase):
             QTest.keyClick(b, K.Key_Return)
             self.assertEqual(b.current, (1, 0))
             self.assertEqual(b.motion.playing.source, sk_pub.cover_position(slot_height(b.logical_height), 1))
-            self.assertEqual(b.digits, '002')
-            QTest.keyClicks(b, '01c2')
+            self.assertEqual((b.mode, b.digits, b.row), ('grid', '', 0))
+            self.assertIsNone(b.entered_track())
+            QTest.keyClicks(b, '00301c2')
             self.assertEqual(b.entered_track(), 1)
             QTest.keyClick(b, K.Key_Return)
-            self.assertEqual(b.queue, [(1, 1)])
+            self.assertEqual(b.queue, [(2, 1)])
+            self.assertEqual((b.mode, b.digits, b.row), ('grid', '', 0))
             self.assertIn('Item 4.2', dict(self.labels()))
-            QTest.keyClick(b, K.Key_C)
-            self.assertEqual((b.digits, b.visible), ('', [0, 1, 2, 3]))
+            self.assertEqual(b.visible, [0, 1, 2, 3])
             play.assert_called_once()
+
+    def test_auto_confirm_also_resets_but_rejections_allow_a_retry(self):
+        b = self.box
+        b.config.update(auto=True, duplicates=False, queue_limit=1)
+        with patch.object(b.audio, 'play'):
+            QTest.keyClicks(b, '00201')
+            self.assertEqual((b.current, b.mode, b.digits), ((1, 0), 'grid', ''))
+            QTest.keyClicks(b, '00201')
+            self.assertEqual((b.mode, b.digits), ('full', '002'))
+            self.assertIn('Already playing', b.message)
+            QTest.keyClicks(b, '02')
+            self.assertEqual((b.queue, b.mode, b.digits), ([(1, 1)], 'grid', ''))
+            QTest.keyClicks(b, '00501')
+            self.assertEqual((b.mode, b.digits), ('full', '005'))
+            self.assertIn('Queue full', b.message)
 
     def test_direct_entry_finds_the_right_spread_and_arrows_still_flip(self):
         b = self.box
@@ -182,8 +198,7 @@ class OriginalPubTests(unittest.TestCase):
             play.assert_not_called()
             QTest.keyClick(b, K.Key_Return)
             self.assertEqual(b.current, (4, 1))
-            QTest.keyClick(b, K.Key_C)
-            self.assertEqual((b.mode, b.visible), ('grid', [4]))
+            self.assertEqual((b.mode, b.digits, b.visible), ('grid', '', [4]))
             QTest.keyClicks(b, '00101')
             QTest.keyClick(b, K.Key_Return)
             self.assertEqual(b.queue, [(0, 0)])

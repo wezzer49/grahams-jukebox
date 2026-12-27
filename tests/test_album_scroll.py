@@ -321,7 +321,7 @@ class AlbumScrollTests(unittest.TestCase):
                         pos = QPoint(820, y)
                     QTest.mouseClick(b, Qt.MouseButton.LeftButton, pos=pos)
 
-                with patch.object(b, 'add') as add:
+                with patch.object(b, 'add', return_value=True) as add:
                     scroll.offset = 1.5 * line
                     click_track(5, top+2*line)
                     scroll.offset = scroll.limit
@@ -332,9 +332,12 @@ class AlbumScrollTests(unittest.TestCase):
                     QTest.keyClick(b, K.Key_Return)
                     add.assert_called_once_with([(0, count-1)])
                 b.grab()
-                self.assertEqual((b.mode, b.row, b.digits), ('full', count-1, '001'))
-                # Original Pub keeps the other album's sleeve and card available.
-                self.assertEqual(b._body_hits, 2 if theme == 'pub' else 1)
+                if theme == 'pub':
+                    self.assertEqual((b.mode, b.row, b.digits), ('grid', 0, ''))
+                    self.assertEqual(b._body_hits, 4)  # Both sleeves and both cards.
+                else:
+                    self.assertEqual((b.mode, b.row, b.digits), ('full', count-1, '001'))
+                    self.assertEqual(b._body_hits, 1)
 
     def test_arrows_and_wheel_cannot_select_or_change_a_typed_track(self):
         b = self.box

@@ -379,15 +379,18 @@ class Jukebox(Display, QWidget):
                 return
             self.track_scroll.pause(anchor=True)
             self.digits = self.number(self.focus)
-            self.add([(self.focus, track)])
+            accepted = self.add([(self.focus, track)])
+            if accepted and self.pub_rack:
+                self.grid()
 
-    def add(self, songs):
+    def add(self, songs) -> bool:
+        """Return whether any request started playing or joined the queue."""
         if not songs:
-            return
+            return False
         limit = self.config['queue_limit']
         if len(self.queue) >= limit:
             self.notice(f'Queue full · {len(self.queue)} waiting.')
-            return
+            return False
         # On an idle player the first selection starts immediately.
         space = limit - len(self.queue) + (1 if self.current is None else 0)
         occupied = set(self.queue) | {self.current}
@@ -401,7 +404,7 @@ class Jukebox(Display, QWidget):
                 break
         if not accepted:
             self.notice('Already playing or queued')
-            return
+            return False
         added = accepted[:space]
         if len(accepted) > space:
             self.notice(f'Added {space} · Queue full ({limit} waiting)')
@@ -418,6 +421,7 @@ class Jukebox(Display, QWidget):
         if slot >= 0:
             self.motion.enqueue(self, slot)
         self.update()
+        return True
 
     def describe(self, song):
         i, j = song
