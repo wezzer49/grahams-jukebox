@@ -27,12 +27,11 @@ class _Sample(Display):
         self.mode = 'grid'
         self.digits = ''
         self.cabinet = {}
-        self.random_on = False
         self.skin = SKINS.get(theme, SKINS['classic'])
         self.albums = _examples()
         self.focus = 0
         self.current = (0, 0) if self.albums else None
-        self.bad = set()
+        self.following_track = None
         self.queue = [(i, 0) for i in self.visible[1:]]
         self.audio = SimpleNamespace(
             position=86000, duration=211000, paused=False,
@@ -53,16 +52,6 @@ class _Sample(Display):
 
     def shortcut(self, action):
         return 'C' if action == 'Clear' else 'O'
-
-    def number(self, i):
-        return str(i + 1).zfill(len(str(len(self.albums))))
-
-    def width_track(self, i):
-        return max(2, len(str(len(self.albums[i].tracks))))
-
-    def code(self, song):
-        i, j = song
-        return self.number(i) + str(j + 1).zfill(self.width_track(i))
 
 
 def preview(theme, size: QSize) -> QPixmap:

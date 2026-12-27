@@ -32,7 +32,7 @@ class SetupTests(unittest.TestCase):
         root = Path(self.enterContext(TemporaryDirectory()))
         self.state = root / 'settings.json'
         self.cfg.update(roots=[str(root / 'Music')], fullscreen=False)
-        save(self.state, self.cfg, [])
+        save(self.state, self.cfg)
 
     def make(self, first=False):
         w = Setup(self.cfg, self.bindings, first=first, silent=True)
@@ -98,7 +98,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(w.config['volume'], 20)
         self.assertEqual(w.config['bindings'], {})
         self.assertEqual(w.config['cabinet']['Select'], int(K.Key_X))
-        save(self.state, w.config, [])
+        save(self.state, w.config)
         self.assertEqual(load(self.state)[0], w.config)
 
     def test_preview_limit_does_not_change_player_volume(self):
@@ -139,7 +139,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(w.theme, 'classic')
         w.samples['flipbook'].click()
         w.accept()
-        save(self.state, w.config, [])
+        save(self.state, w.config)
         self.assertEqual(load(self.state)[0]['theme'], 'flipbook')
 
     def test_offline_first_start_connects_with_keyboard_then_learns_keys(self):
@@ -232,8 +232,8 @@ class SetupTests(unittest.TestCase):
         self.assertTrue(all(call == 'current' for call in self.network.calls))
 
     def test_theme_click_previews_and_cancel_does_not_save_during_playback(self):
-        self.cfg.update(theme='vinyl', restore=True)
-        save(self.state, self.cfg, [])
+        self.cfg.update(theme='vinyl')
+        save(self.state, self.cfg)
         box = Jukebox(state=self.state, silent=True)
         self.addCleanup(self.close, box)
         box.showFullScreen()
@@ -254,7 +254,7 @@ class SetupTests(unittest.TestCase):
                     QTest.qWait(45)
                     seen.append((tile.isChecked(), not tile.icon().isNull(), box.skin.background))
                     seen.append(box.grab().toImage().pixelColor(20, 20) != before.pixelColor(20, 20))
-                    # The normal queue writer must never commit a preview.
+                    # Saving settings during playback must never commit a preview.
                     box.persist()
                     seen.append(load(self.state)[0]['theme'])
                     if keep:
@@ -310,19 +310,19 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(w.volume.value(), 50)
         w.go.click()
         self.assertEqual(w.result(), 1)
-        save(self.state, w.config, [])
+        save(self.state, w.config)
         box = Jukebox(state=self.state, silent=True)
         self.addCleanup(self.close, box)
         box.show()
         self.wait(lambda: not box.worker)
-        self.press(K.Key_N, K.Key_E, K.Key_N, K.Key_E, K.Key_X)
+        self.press(K.Key_N, K.Key_N, K.Key_E, K.Key_N, K.Key_N, K.Key_E, K.Key_X)  # 001001
         self.assertEqual(box.current, (0, 0))
-        self.assertEqual((box.mode, box.digits), ('full', '01'))
-        self.press(K.Key_N, K.Key_F, K.Key_X)  # Only track 02 and Select.
+        self.assertEqual((box.mode, box.digits), ('full', '001'))
+        self.press(K.Key_N, K.Key_N, K.Key_F, K.Key_X)  # Only track 002 and Select.
         self.assertEqual(box.queue, [(0, 1)])
-        self.press(K.Key_N, K.Key_E, K.Key_Backspace)
-        self.assertEqual((box.mode, box.digits), ('full', '010'))
-        self.press(K.Key_Backspace, K.Key_Backspace)
+        self.press(K.Key_N, K.Key_N, K.Key_E, K.Key_Backspace)
+        self.assertEqual((box.mode, box.digits), ('full', '00100'))
+        self.press(K.Key_Backspace, K.Key_Backspace, K.Key_Backspace)
         self.assertEqual(box.mode, 'grid')
         self.assertFalse(box.digits)
         self.assertEqual(box.queue, [(0, 1)])

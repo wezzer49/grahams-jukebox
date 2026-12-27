@@ -38,7 +38,7 @@ class FlipbookTests(unittest.TestCase):
         config.update(roots=[str(self.music)], theme="flipbook", demo=True, page_size=2, auto=False,
                       usb=False, fullscreen=False,
                       cabinet=DEFAULTS | {"Previous page": int(PREVIOUS), "Next page": int(NEXT)})
-        save(self.state, config, [])
+        save(self.state, config)
         self.box = box = Jukebox(self.state, silent=True)
         self.addCleanup(self.close)
         box.resize(1280, 1024)
@@ -104,20 +104,20 @@ class FlipbookTests(unittest.TestCase):
     def test_number_entry_during_turn_and_queue_during_disc_flight(self):
         box = self.box
         self.turn(NEXT)
-        self.digits("0502")
-        self.assertEqual((box.mode, box.focus, box.row, box.digits), ("full", 4, 1, "0502"))
+        self.digits("005002")
+        self.assertEqual((box.mode, box.focus, box.row, box.digits), ("full", 4, 1, "005002"))
         QTest.keyClick(box, K.Key_Enter, PAD)
-        self.assertEqual((box.mode, box.current, box.digits), ("full", (4, 1), "05"))
+        self.assertEqual((box.mode, box.current, box.digits), ("full", (4, 1), "005"))
         self.assertEqual(box.motion.flight, 4)
         self.assertTrue(box.motion.timer.isActive())
         # A full-album turn advances one album and updates the entered code.
         QTest.keyClick(box, K.Key_C)
-        self.digits("10")
+        self.digits("010")
         self.turn(NEXT)
-        self.assertEqual((box.focus, box.digits), (0, "01"))
+        self.assertEqual((box.focus, box.digits), (0, "001"))
         self.repeat(PREVIOUS)
-        self.assertEqual((box.focus, box.digits), (9, "10"))
-        self.digits("03")
+        self.assertEqual((box.focus, box.digits), (9, "010"))
+        self.digits("003")
         QTest.keyClick(box, K.Key_Enter, PAD)
         self.assertEqual((box.current, box.queue), ((4, 1), [(9, 2)]))
         self.wait(lambda: box.audio.position > 75)
@@ -167,7 +167,7 @@ class FlipbookTests(unittest.TestCase):
             self.assertEqual(box.visible, [0])
             self.assertIsNone(box.current)
         self.assertFalse(box.grab().isNull())
-        self.digits("101")
+        self.digits("001001")
         QTest.keyClick(box, K.Key_Enter, PAD)
         self.assertEqual(box.current, (0, 0))
         self.settled()
@@ -221,7 +221,7 @@ class FlipbookTests(unittest.TestCase):
         self.click(900, 110)
         self.assertEqual(b.current, (0, 0))
         b.add([(0, 1), (0, 2)])
-        self.click(145, 42)  # The prompt has no hidden Back button.
+        self.click(145, 42)  # The old prompt area has no hidden Back button.
         self.assertEqual(b.mode, "full")
         QTest.keyClick(b, K.Key_C)
         self.app.processEvents()

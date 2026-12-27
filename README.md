@@ -1,6 +1,6 @@
 # Graham’s Jukebox
 
-A Linux music player for a jukebox cabinet with a USB keypad. Browse up to four album covers at a time. Open an album to see its tracks, choose a song by number and queue up to ten more. Once the queue runs out, the player continues through the current album.
+A Linux music player for a jukebox cabinet with a USB keypad. Browse up to four album covers at a time. Open an album to see its tracks, choose a song by number and queue up to ten more. Playback stops after the final request.
 
 The player works offline with **your own music**. This repository contains the source, an icon, setup files and tests. It includes no songs, cover art, prerecorded sounds or personal settings.
 
@@ -22,7 +22,7 @@ Use the setup wizard to teach the cabinet keys and choose Classic, Midnight, Vin
 2. Click the cog or press **F12**. Under **Music**, choose **Add folder…**, select the top music folder and save. The player scans subfolders and reads the tracks in place.
 3. Press **F5** after adding more files. You can also enable tag reading or scan drives mounted by your desktop under `/media` or `/run/media`. Extract ZIP files before scanning.
 
-Settings and the saved queue live in `$XDG_CONFIG_HOME/sk-jukebox-linux/`, normally `~/.config/sk-jukebox-linux/`.
+Every launch starts with an empty queue and no song playing. The player remembers your music folders, theme, controls, queue limit and sound settings. Settings live in `$XDG_CONFIG_HOME/sk-jukebox-linux/`, normally `~/.config/sk-jukebox-linux/`.
 
 ## Browse albums
 
@@ -42,11 +42,13 @@ Open an album and leave the controls idle for two seconds. A list that extends b
 
 ## Pick another track from the same album
 
-At **Choose track**, enter the track digits. Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Each tap of **C** erases one typed digit. With **14** entered, tap C once to leave **1**, again for a blank track field, and once more to return to the page showing that album. Hold **C** for two seconds to skip the current song. A hold leaves any digits you are typing in place.
+At **Select album and track**, type the album number, then the track number. Pressing the tick alone on the album grid shows a number-key hint for three seconds. Typing dismisses it immediately.
 
-The same controls stay visible on the album grid, in an open album and in the queue. Use the two round arrow buttons in the footer to turn pages. The square red tick means **Select**. Use the dark **C** key to cancel or hold it to skip the current song. To remove a song, open the queue with **L**, highlight the song and press **Enter**.
+Your digits appear beside **Track listing**. Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Each tap of **C** erases one typed digit. With **014** entered, tap C to get **01**, then **0**, then a blank track field. One more tap returns to the same album page. Hold **C** for two seconds to skip the current song. A hold leaves any digits you are typing in place.
 
-**00 Start album** immediately plays track one and leaves the queue unchanged. Existing or new requests play next. Without requests, the player continues through the album and stops after the final track, even if random play was on.
+The square **0–9** keys say **Choose album** on the grid and **Choose track** inside an album. Press **O** or click the cog for settings. Use the two round arrow buttons in the footer to turn pages. The square red tick means **Select**. The dark **C** key shows **Cancel / Return**. Hold it to skip the current song. To remove a song, open the queue with **L**, highlight the song and press **Enter**.
+
+**000 Start album** starts at track one and leaves the queue unchanged. **00** followed by the tick works too. With no requests, it plays through the last track and stops. If someone requests a song, that request plays next and ends album playback.
 
 In Flipbook, selecting a song sends the disc from the sleeve to the player if it starts straight away, or to its numbered position in **Up Next** if it has to wait. A new request reveals its group for five seconds before the display cycles on.
 
@@ -80,7 +82,7 @@ The scan skips identical sets of tracks, including renamed files. For FLAC with 
 | Options | O or F12 |
 | Full screen | F11 |
 
-For example, with ten albums, type **01**, then **02**, then **Enter** for the second song on the first album. Album numbers expand as the library grows. Use the numbers shown on screen.
+Use three digits for the album and three for the track. For album **001** and track **007**, press **001**, then **007**, then the tick. Album **800** uses **800**. Numbers expand if a collection or album exceeds 999 entries.
 
 ## Cabinet setup
 

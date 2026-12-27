@@ -54,7 +54,7 @@ class AlbumScrollTests(unittest.TestCase):
         config, _ = defaults()
         config.update(roots=[str(root)], demo=False, usb=False, auto=False, whole=True, fullscreen=False)
         state = root / 'settings.json'
-        save(state, config, [])
+        save(state, config)
         self.box = b = Jukebox(state, silent=True)
         self.addCleanup(b.deleteLater)
         self.addCleanup(b.close)
@@ -111,7 +111,7 @@ class AlbumScrollTests(unittest.TestCase):
             QTest.keyClicks(b, digits)
             QTest.keyClick(b, K.Key_Return)
 
-        pick('01')
+        pick('001')
         start = location(100.24)
         halfway = location(100.54)
         end = location(100.839)
@@ -124,7 +124,7 @@ class AlbumScrollTests(unittest.TestCase):
         b.grab()
         for index in range(10):
             at = self.now
-            pick(f'{index+2:02}')
+            pick(f'{index+2:03}')
             halfway = location(at+.54)
             end = location(at+.839)
             self.assertEqual(b.motion.queue_first, index//3*3)
@@ -210,7 +210,7 @@ class AlbumScrollTests(unittest.TestCase):
         self.assertEqual(start.copy(986, 582, 269, 82), b.grab().toImage().copy(986, 582, 269, 82))
         self.now += 2
         with patch.object(b, 'update') as update:
-            b.tick()  # A restored queue also scrolls before playback starts.
+            b.tick()  # A paused queue also scrolls.
             update.assert_called_once()
         later = b.grab().toImage()
         for x, y, w, h, same in [(986, 582, 38, 82, True), (1024, 583, 231, 26, False),
@@ -248,11 +248,15 @@ class AlbumScrollTests(unittest.TestCase):
         for before, after in zip(rows(end), rows(end + 3)):
             self.assertNotEqual(before, after)
 
-    def test_next_on_album_scrolls_when_queue_is_empty(self):
+    def test_following_album_track_only_appears_for_explicit_album_playback(self):
         b = self.box
         b.config['theme'] = 'flipbook'
         b.current = (0, 0)
         b.albums[0].tracks[1].title = 'Long following track ' * 5
+        b.grab()
+        self.assertFalse(b.motion.title_group)
+        with patch.object(b.audio, 'play'):
+            b.advance(start_album=0)
         b.grab()
         self.assertEqual(len(b.motion.title_group), 1)
         b.queue = [(1, 0)]
@@ -270,7 +274,7 @@ class AlbumScrollTests(unittest.TestCase):
                 self.assertGreater(scroll.offset, 0)
                 self.advance(5)
                 self.assertGreater(scroll.offset, 33)
-                self.assertEqual((b.focus, b.row, b.digits, b.current, b.queue), (0, 0, '1', None, []))
+                self.assertEqual((b.focus, b.row, b.digits, b.current, b.queue), (0, 0, '001', None, []))
                 with patch.object(b, 'add') as add:
                     QTest.keyClick(b, K.Key_Return)
                     add.assert_called_once_with([(0, 0)])
@@ -306,7 +310,7 @@ class AlbumScrollTests(unittest.TestCase):
                 with patch.object(b, 'add') as add:
                     QTest.mouseClick(b, Qt.MouseButton.LeftButton, pos=QPoint(820, top+2*line))
                     add.assert_called_once_with([(0, 3)])
-                self.assertEqual((b.mode, b.row, b.digits), ('full', 3, '1'))
+                self.assertEqual((b.mode, b.row, b.digits), ('full', 3, '001'))
                 b.grab()  # Apply the click before resuming the scroll.
                 scroll.offset = scroll.limit
                 b.grab()
@@ -333,9 +337,9 @@ class AlbumScrollTests(unittest.TestCase):
         b.grab()
         self.advance(10)
         self.assertEqual((scroll.offset, b.row), (0, 1))
-        QTest.keyClick(b, K.Key_4)
+        QTest.keyClicks(b, '04')
         self.advance(10)
-        self.assertEqual((scroll.offset, b.digits), (0, '14'))
+        self.assertEqual((scroll.offset, b.digits), (0, '00104'))
         QTest.keyClick(b, K.Key_0)
         b.grab()
         self.advance(10)
@@ -346,6 +350,6 @@ class AlbumScrollTests(unittest.TestCase):
         b.grab()
         self.advance(9)
         self.assertLess(scroll.offset, scroll.limit)
-        self.assertEqual((b.row, b.digits), (39, '1'))
+        self.assertEqual((b.row, b.digits), (39, '001'))
         QTest.keyClick(b, K.Key_C)
         self.assertEqual(b.mode, 'grid')

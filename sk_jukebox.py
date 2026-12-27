@@ -6,7 +6,6 @@ import fcntl
 import math
 import os
 from pathlib import Path
-import random
 import sys
 import time
 
@@ -17,7 +16,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 from sk_audio import Audio
 from sk_brand import APP_NAME
 from sk_cabinet import normal
-from sk_config import BASE, MAX_QUEUE_LIMIT, STATE, load, save
+from sk_config import BASE, STATE, load, save
 from sk_display import Display, SettingsButton
 from sk_flipbook import Motion
 from sk_greeting import StartupGreeting
@@ -57,7 +56,7 @@ class Jukebox(Display, QWidget):
         super().__init__()
         self.state = state
         self.silent = silent
-        self.config, self.defaults, self.pending = load(state)
+        self.config, self.defaults = load(state)
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(QIcon(str(BASE / 'sk-jukebox.svg')))
         self.setMinimumSize(640, 440)
@@ -72,7 +71,7 @@ class Jukebox(Display, QWidget):
         self.albums, self.songs, self.queue = [], [], []
         self.bad = set()
         self.current = None
-        self.random_on = False
+        self.album_playback = False
         self.mode = 'grid'
         self.page = self.focus = self.row = 0
         self.browsing_track = False
@@ -146,21 +145,17 @@ class Jukebox(Display, QWidget):
             self.notice('Could not read the music library. ' + job.error)
             return
         now = self.path(self.current) if self.current else None
-        pending = self.pending or [self.path(song) for song in self.queue]
-        self.pending = []
+        # Remap the live queue by file path when a rescan renumbers albums.
+        waiting = [self.path(song) for song in self.queue]
         self.demo = job.demo
         self.motion.reset()
         self.albums = job.albums
         self.songs = [(i, j) for i, a in enumerate(self.albums) for j in range(len(a.tracks))]
         index = {self.path(song): song for song in self.songs}
-        restored = [index[p] for p in pending if p in index]
+        self.queue = [index[p] for p in waiting if p in index]
         self.current = index.get(now)
-        # A saved playlist includes the current track before the waiting ones.
-        # Keep existing requests even if the owner has since lowered the limit.
-        if not now and len(restored) > self.config['queue_limit']:
-            self.current = restored.pop(0)
-            self.audio.cue(Path(self.path(self.current)))
-        self.queue = restored[:MAX_QUEUE_LIMIT]
+        if self.current is None:
+            self.album_playback = False
         if now and self.current is None:
             self.audio.stop()
         self.bad.clear()
@@ -169,9 +164,6 @@ class Jukebox(Display, QWidget):
         self.cover.cache_clear()
         if now and self.current is None and self.queue:
             self.advance()
-        if self.audio.cued or (self.queue and not self.current):
-            resume = 'the red Select key' if self.cabinet else self.shortcut('Pause')
-            self.notice(f'Queue restored. Press {resume} to play.', 8)
         print(f'Ready · {self.album_count} · {self.track_count}' + (' · demo' if self.demo else ''), flush=True)
 
     @property
@@ -187,11 +179,8 @@ class Jukebox(Display, QWidget):
         return str(self.albums[i].tracks[j].path)
 
     def persist(self):
-        pending = self.pending or [self.path(song) for song in self.queue]
-        if self.current:
-            pending = [self.path(self.current)] + pending
         try:
-            save(self.state, self.config, pending)
+            save(self.state, self.config)
             return True
         except OSError as exc:
             self.notice('Unable to save settings. ' + str(exc))
@@ -241,7 +230,7 @@ class Jukebox(Display, QWidget):
             y = int(top + (self.logical_height - 177) * scale)
             self.update(0, y, self.width(), self.height() - y)
         elif (self.motion.title_group or self.motion.queue_due()) and not self.motion.timer.isActive():
-            # Restored and paused queues still need title and page updates.
+            # Paused queues still need title and page updates.
             scale, left, top = self.transform_values()
             x = int(left + 980 * scale)
             y = int(top + (self.logical_height - 140) * scale)
@@ -251,21 +240,6 @@ class Jukebox(Display, QWidget):
         self.message = text
         self.deadline = time.monotonic() + duration
         self.update()
-
-    @property
-    def width_album(self):
-        return len(str(len(self.albums)))
-
-    def width_track(self, i):
-        # Extend SK's two-digit default for folders with more than 99 files.
-        return max(2, len(str(len(self.albums[i].tracks))))
-
-    def number(self, i):
-        return str(i + 1).zfill(self.width_album)
-
-    def code(self, song):
-        i, j = song
-        return self.number(i) + str(j + 1).zfill(self.width_track(i))
 
     @property
     def visible(self):
@@ -293,6 +267,8 @@ class Jukebox(Display, QWidget):
         if self.mode == mode:
             self.grid()
             return
+        if self.message == self.ALBUM_HINT:
+            self.message = ''
         self.mode, self.row, self.digits = mode, 0, ''
         self.update()
 
@@ -387,7 +363,10 @@ class Jukebox(Display, QWidget):
         self.update()
 
     def select(self):
-        if self.invalid:
+        if self.mode == 'grid' and not self.digits and self.songs:
+            self.invalid = ''
+            self.notice(self.ALBUM_HINT)
+        elif self.invalid:
             self.notice(self.invalid)
         elif self.mode == 'queue':
             self.remove()
@@ -398,16 +377,17 @@ class Jukebox(Display, QWidget):
         elif not self.songs:
             self.options()
         elif self.mode == 'grid':
-            if self.digits:
-                self.notice('Enter the complete album number')
-            else:
-                self.full(self.focus)
+            self.notice('Enter the complete album number')
         elif self.mode == 'full':
-            if self.width_album < len(self.digits) < self.width_album + self.width_track(self.focus):
+            i = self.focus
+            suffix = self.digits[self.width_album:]
+            # Confirm the original 00 shortcut only with the tick. While
+            # typing, both zeroes may still be the beginning of 001–009.
+            shortcut = suffix == '00' and self.config['whole']
+            if suffix and len(suffix) < self.width_track(i) and not shortcut:
                 self.notice('Finish entering the track number')
                 return
-            i = self.focus
-            if self.row == -1:
+            if self.row == -1 or shortcut:
                 self.grid()
                 self.advance(start_album=i)
             else:
@@ -459,8 +439,6 @@ class Jukebox(Display, QWidget):
         self.queue.extend(added)
         if not self.current:
             self.advance()
-        else:
-            self.persist()
         if slot >= 0:
             self.motion.enqueue(self, slot)
         self.update()
@@ -475,7 +453,6 @@ class Jukebox(Display, QWidget):
             self.motion.dequeue(self.row)
             self.notice('Removed  ' + self.describe(self.queue.pop(self.row)))
             self.row = max(0, min(self.row, len(self.queue) - 1))
-            self.persist()
 
     def failed(self, reason):
         if self.current:
@@ -483,28 +460,30 @@ class Jukebox(Display, QWidget):
             self.notice(f'Could not play {self.code(self.current)}. {reason}', 5)
             self.advance()
 
+    @property
+    def following_track(self):
+        """Only an explicit Start album selection can continue without a request."""
+        if self.album_playback and not self.queue:
+            return next_on_album(self.albums, self.current, self.bad)
+        return None
+
     def advance(self, *, start_album=None):
         self.skip_target = None  # A held button must never skip the new track as well.
         self.greeting.cancel()
-        last = self.current
         if start_album is not None:
-            # 00 starts playback without consuming a request or reserving places.
-            self.random_on = False
+            # Start album begins playback without consuming a request or reserving places.
+            self.album_playback = True
             self.message = ''
             self.current = (start_album, 0)
         elif self.queue:
+            # Once a request takes over, stop after the final requested song.
+            self.album_playback = False
             self.motion.dequeue(0)
             self.current = self.queue.pop(0)
         else:
-            self.current = next_on_album(self.albums, last, self.bad)
-        if self.current is None and self.random_on and self.songs:
-            pool = [s for s in self.songs if s not in self.bad and s != last]
-            if not pool and last not in self.bad and last is not None:
-                pool = [last]
-            if pool:
-                self.current = random.choice(pool)
-            else:
-                self.random_on = False
+            self.current = self.following_track
+            if self.current is None:
+                self.album_playback = False
         if self.mode == 'queue':
             self.row = max(0, min(self.row, len(self.queue) - 1))
         self.motion.load(self)
@@ -512,12 +491,10 @@ class Jukebox(Display, QWidget):
             self.audio.play(Path(self.path(self.current)))
         else:
             self.audio.stop()
-        self.persist()
         self.update()
 
     def preview_theme(self, theme):
-        # A track can finish while Options is open. Keep previews out of the
-        # saved player configuration, even when playback persists the queue.
+        # Keep previews separate from saved preferences until accepted.
         self.theme_preview = theme
         self.settings_button.place()
         self.motion.reset()
@@ -645,18 +622,10 @@ class Jukebox(Display, QWidget):
                     self.message = ''
                 self.grid()
         elif action == 'Pause':
+            if self.message == self.ALBUM_HINT:
+                self.message = ''
             if self.current:
                 self.audio.pause_toggle()
-            elif self.queue:
-                self.advance()
-        elif action == 'Random':
-            if not self.songs:
-                self.notice('No albums loaded')
-                return
-            self.random_on = not self.random_on
-            self.notice('Random play ' + ('on' if self.random_on else 'off'))
-            if not self.current and self.random_on:
-                self.advance()
         elif action == 'Next track':
             self.advance()
         elif action == 'Clear':
@@ -746,9 +715,6 @@ class Jukebox(Display, QWidget):
                 return
             if target.isdigit():
                 self.digit(target)
-            elif (target == 'Select' and self.mode == 'grid' and not self.digits
-                  and (self.audio.cued or (self.queue and not self.current))):
-                self.run_action('Pause')
             else:
                 self.run_action(target)
             return
@@ -786,7 +752,7 @@ class Jukebox(Display, QWidget):
             menu = QMenu(self)
             names = (
                 'Previous page', 'Next page', 'Track list', 'Pause', 'Next track',
-                'Random', 'Find', 'Refresh', 'Full screen', 'Options', 'Quit')
+                'Find', 'Refresh', 'Full screen', 'Options', 'Quit')
             for name in names:
                 menu.addAction(f'{name}\t{self.shortcut(name)}', lambda checked=False, a=name: self.run_action(a))
             menu.exec(event.globalPosition().toPoint())

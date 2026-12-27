@@ -29,7 +29,7 @@ class AlbumBrowserTests(unittest.TestCase):
         state = root / 'settings.json'
         config, _ = defaults()
         config.update(roots=[str(root)], tags=False, demo=False, fullscreen=False, usb=False)
-        save(state, config, [])
+        save(state, config)
         self.box = box = Jukebox(state=state, silent=True)
         self.addCleanup(box.deleteLater)
         self.addCleanup(box.close)
@@ -81,7 +81,7 @@ class AlbumBrowserTests(unittest.TestCase):
                         self.assertLess(min(r.top() for r in cells), 30)
                     self.assertEqual(len(cells), count)
                     for i, rect in enumerate(cells):
-                        self.assertIn(box.number(i), labels)
+                        self.assertIn(f'{i+1:03}', labels)
                         for dx in (.15, .85):
                             pos = rect.center().toPoint()
                             pos.setX(round(rect.left() + dx * rect.width()))
@@ -93,6 +93,36 @@ class AlbumBrowserTests(unittest.TestCase):
                             QTest.keyClick(box, Qt.Key.Key_C)
                             self.assertEqual(box.mode, 'grid')
                             box.grab()
+
+    def test_album_numbers_and_sleeves_do_not_highlight_the_last_focus(self):
+        box = self.box
+        for theme in THEMES:
+            with self.subTest(theme=theme):
+                box.configure(dict(box.config, theme=theme))
+                first = box.grab().toImage()
+                box.focus = 2
+                box.grid()
+                self.assertEqual(first, box.grab().toImage())
+
+    def test_album_800_track_800_and_larger_collections(self):
+        from sk_library import Album, Track
+        b = self.box
+        album = self.albums[0]
+        b.albums = [album] * 799 + [Album('Band', 'Last', [
+            Track(Path(f'{i}.wav'), f'Song {i}') for i in range(1, 801)])]
+        with patch.object(b.audio, 'play') as play:
+            QTest.keyClicks(b, '800800')
+            self.assertEqual((b.mode, b.focus, b.row), ('full', 799, 799))
+            QTest.keyClick(b, Qt.Key.Key_Return)
+            self.assertEqual(b.current, (799, 799))
+            play.assert_called_once_with(Path('800.wav'))
+            QTest.keyClick(b, Qt.Key.Key_C)
+            self.assertEqual(b.visible, [796, 797, 798, 799])
+            self.assertIn('800', self.paint())
+            b.albums.extend([album] * 200)
+            b.albums[-1] = Album('Band', 'Extra', album.tracks * 1000)
+            self.assertEqual(b.code((999, 999)), '10001000')
+            self.assertEqual(b.code((0, 0)), '0001001')
 
     def test_flat_album_folder_does_not_display_placeholder_artist(self):
         self.albums[0].artist = 'Various'
@@ -113,9 +143,15 @@ class AlbumBrowserTests(unittest.TestCase):
             with self.subTest(theme=theme):
                 box.config['theme'] = theme
                 box.grid()
+                for _ in range(2):
+                    QTest.keyClick(box, Qt.Key.Key_0, Qt.KeyboardModifier.KeypadModifier)
+                self.assertEqual((box.mode, box.digits), ('grid', '00'))
                 QTest.keyClick(box, Qt.Key.Key_3, Qt.KeyboardModifier.KeypadModifier)
-                self.assertEqual((box.mode, box.focus), ('full', 2))
-                self.assertIn('Hidden song', self.paint())
+                self.assertEqual((box.mode, box.focus, box.digits), ('full', 2, '003'))
+                labels = self.paint()
+                self.assertIn('Hidden song', labels)
+                self.assertIn('001', labels)
+                self.assertIn('000', labels)
                 QTest.keyClick(box, Qt.Key.Key_C)
                 QTest.keyClick(box, Qt.Key.Key_Slash)
                 QTest.keyClick(box, Qt.Key.Key_H)
@@ -131,28 +167,38 @@ class AlbumBrowserTests(unittest.TestCase):
                 QTest.keyClick(box, Qt.Key.Key_C)
                 self.assertEqual((box.mode, box.focus), ('grid', 2))
 
-    def test_cabinet_footer_tick_opens_album_and_cannot_remove_a_request(self):
+    def test_footer_tick_shows_album_hint_and_cannot_remove_a_request(self):
         box = self.box
         for theme in THEMES:
             with self.subTest(theme=theme):
                 box.config['theme'] = theme
                 box.focus = 1
                 box.grid()
-                with patch.object(box, 'keycap', wraps=box.keycap) as caps:
+                with patch.object(box, 'keycap', wraps=box.keycap) as caps, \
+                        patch.object(box, 'hit', wraps=box.hit) as hits:
                     labels = self.paint()
-                self.assertEqual([c.args[1] for c in caps.call_args_list], ['✓', 'C', 'C'])
+                self.assertEqual([c.args[1] for c in caps.call_args_list], ['0', '9', '✓', 'C', 'C'])
                 self.assertIn('C', labels)
-                tick, cancel, skip = [c.args[0] for c in caps.call_args_list]
-                for key in (tick, cancel, skip):
+                zero, nine, tick, cancel, skip = [c.args[0] for c in caps.call_args_list]
+                for key in (zero, nine, tick, cancel, skip):
                     self.assertEqual(key.width(), key.height())
-                row = [labels['Albums'], tick, labels['Select'], cancel, labels['Cancel'],
-                       labels['Hold'], skip, labels['to skip'], labels['O  Options']]
+                row = [labels['Albums'], zero, labels['–'], nine, labels['Choose album'],
+                       tick, labels['Select'], cancel, labels['Cancel / Return'],
+                       labels['Hold'], skip, labels['to skip']]
                 for left, right in zip(row, row[1:]):
                     self.assertLessEqual(left.right(), right.left())
-                self.assertLessEqual(row[-1].right(), 1280)
-                pos = tick.center().toPoint()
+                # Hit regions are in the actual, scaled footer coordinates.
+                targets = {c.args[1]: c.args[0] for c in hits.call_args_list if isinstance(c.args[1], str)}
+                self.assertLessEqual(targets['Clear'].right(), 1280)
+                pos = targets['Select'].center().toPoint()
                 QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=pos)
-                self.assertEqual((box.mode, box.focus, box.current), ('full', 1, None))
+                self.assertEqual((box.mode, box.focus, box.current), ('grid', 1, None))
+                hint = self.paint()['Enter an album number using the number keys']
+                self.assertLess(hint.bottom(), labels['Albums'].top())
+                QTest.keyClick(box, Qt.Key.Key_0)
+                self.assertEqual((box.mode, box.digits, box.message), ('grid', '0', ''))
+                QTest.keyClicks(box, '02')
+                self.assertEqual((box.mode, box.focus, box.message), ('full', 1, ''))
                 box.queue = [(2, 0)]
                 QTest.keyClick(box, Qt.Key.Key_L)
                 box.grab()
@@ -160,12 +206,44 @@ class AlbumBrowserTests(unittest.TestCase):
                 self.assertEqual((box.mode, box.queue), ('queue', [(2, 0)]))
                 box.queue.clear()
 
+    def test_tick_hint_times_out_and_does_not_change_playback_or_focus(self):
+        from sk_cabinet import DEFAULTS
+        box = self.box
+        panel = dict(DEFAULTS, Select=int(Qt.Key.Key_X))
+        box.configure(dict(box.config, cabinet=panel))
+        box.current, box.queue = (0, 0), [(1, 0)]
+        for key in (Qt.Key.Key_X, Qt.Key.Key_Enter, Qt.Key.Key_Return):
+            with self.subTest(key=key):
+                before = time.monotonic()
+                QTest.keyClick(box, key)
+                self.assertIn(box.ALBUM_HINT, self.paint())
+                self.assertGreaterEqual(box.deadline, before + 3)
+                self.assertLessEqual(box.deadline, time.monotonic() + 3)
+                self.assertEqual((box.mode, box.digits, box.current, box.queue),
+                                 ('grid', '', (0, 0), [(1, 0)]))
+                box.deadline = time.monotonic() - 1
+                box.tick()
+                self.assertNotIn(box.ALBUM_HINT, self.paint())
+                self.assertFalse(box.message)
+
+    def test_options_key_still_opens_settings_without_a_footer_label(self):
+        box = self.box
+        for theme in THEMES:
+            with self.subTest(theme=theme):
+                box.configure(dict(box.config, theme=theme))
+                for screen in (box.grid, lambda: box.full(0)):
+                    screen()
+                    self.assertFalse(any(str(t).startswith('O  ') for t in self.paint()))
+                    with patch.object(box, 'options') as options:
+                        QTest.keyClick(box, Qt.Key.Key_O)
+                        options.assert_called_once_with()
+
     def test_footer_uses_remapped_cancel_key_for_both_hints(self):
         box = self.box
         box.configure(dict(box.config, bindings={'Clear': int(Qt.Key.Key_X)}))
         with patch.object(box, 'keycap', wraps=box.keycap) as caps:
             self.paint()
-        self.assertEqual([c.args[1] for c in caps.call_args_list], ['✓', 'X', 'X'])
+        self.assertEqual([c.args[1] for c in caps.call_args_list], ['0', '9', '✓', 'X', 'X'])
 
     def test_same_footer_in_albums_track_entry_and_queue_even_with_a_notice(self):
         b = self.box
@@ -173,9 +251,11 @@ class AlbumBrowserTests(unittest.TestCase):
             with self.subTest(theme=theme):
                 b.configure(dict(b.config, theme=theme))
                 b.message = ''
-                names = ('Albums', 'Select', 'Cancel', 'Hold', 'to skip', 'O  Options')
+                names = ('Albums', 'Select', 'Cancel / Return', 'Hold', 'to skip')
                 initial = self.paint()
-                for code in (Qt.Key.Key_1, Qt.Key.Key_0, Qt.Key.Key_L):
+                self.assertIn('Select album and track', initial)
+                QTest.keyClicks(b, '00')
+                for code in (Qt.Key.Key_1, Qt.Key.Key_0, Qt.Key.Key_0, Qt.Key.Key_L):
                     QTest.keyClick(b, code)
                     for warning in ('', 'Queue full · 10 waiting.'):
                         b.message = warning
@@ -184,5 +264,10 @@ class AlbumBrowserTests(unittest.TestCase):
                             self.assertEqual(labels[name], initial[name])
                         for hint in ('Press Enter to select', 'Back to albums', 'Return to albums'):
                             self.assertFalse(any(hint in str(v) for v in labels))
-                        if b.mode == 'full' and not b.track_entry():
-                            self.assertIn('Choose track', labels)
+                        prompt = 'Choose track' if b.mode == 'full' else 'Choose album'
+                        self.assertEqual(labels[prompt], initial['Choose album'])
+                        if b.mode == 'full':
+                            self.assertIn('Select album and track', labels)
+                            self.assertIn('Track listing', labels)
+                            if len(b.track_entry()) > 1:
+                                self.assertGreaterEqual(labels[b.track_entry()].left(), labels['Track listing'].right())

@@ -27,7 +27,7 @@ class GreetingTests(unittest.TestCase):
         self.state = Path(self.enterContext(TemporaryDirectory())) / 'settings.json'
         config, _ = defaults()
         config.update(roots=[], demo=True, setup_done=True, fullscreen=False, volume=95)
-        save(self.state, config, [])
+        save(self.state, config)
         self.box = box = Jukebox(self.state, silent=True)
         self.addCleanup(self.close)
         self.wait(lambda: box.worker is None)
@@ -53,10 +53,10 @@ class GreetingTests(unittest.TestCase):
         self.route = self.enterContext(patch.object(self.box.route, 'ready_device', return_value=self.speaker))
         self.effect = self.enterContext(patch('sk_audio.Audio'))
 
-    def test_selected_greeting_once_with_saved_queue_and_late_speaker(self):
+    def test_selected_greeting_once_on_fresh_start_with_late_speaker(self):
         self.simulated_audio()
         self.box.config['greeting'] = 'welcome'
-        self.box.queue = [(0, 0), (0, 1)]
+        self.assertFalse(self.box.queue)
         self.route.return_value = None
         self.box.startup(nuc=True)
         self.voice.check()
@@ -76,7 +76,7 @@ class GreetingTests(unittest.TestCase):
         self.assertFalse(self.voice.isActive())
         self.assertIsNone(self.voice.sample)
         self.effect.assert_called_once()
-        self.assertEqual(self.box.queue, [(0, 0), (0, 1)])
+        self.assertFalse(self.box.queue)
         self.assertIsNone(self.box.current)
 
     def test_pending_greeting_expires_without_touching_music(self):
@@ -92,9 +92,11 @@ class GreetingTests(unittest.TestCase):
         self.box.startup()
         self.assertTrue(self.voice.isActive())
         QTest.keyClick(self.box, Qt.Key.Key_0)
-        QTest.keyClick(self.box, Qt.Key.Key_1)
         self.assertFalse(self.voice.isActive())
-        self.assertEqual(self.box.mode, 'full')
+        QTest.keyClick(self.box, Qt.Key.Key_0)
+        self.assertEqual((self.box.mode, self.box.digits), ('grid', '00'))
+        QTest.keyClick(self.box, Qt.Key.Key_1)
+        self.assertEqual((self.box.mode, self.box.digits), ('full', '001'))
         self.effect.assert_not_called()
 
     def test_music_takes_priority_over_speaking(self):
@@ -137,7 +139,7 @@ class GreetingTests(unittest.TestCase):
         self.assertIsNone(greeting_path('../Music'))
         self.box.persist()
         self.assertEqual(load(self.state)[0]['greeting'], 'off')
-        save(self.state, dict(self.box.config, greeting='unknown'), [])
+        save(self.state, dict(self.box.config, greeting='unknown'))
         self.assertEqual(load(self.state)[0]['greeting'], 'ready')
 
     def test_route_waits_for_matching_saved_bluetooth_even_with_wired_fallback(self):

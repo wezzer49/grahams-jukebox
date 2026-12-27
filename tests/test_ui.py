@@ -32,7 +32,7 @@ class JukeboxTests(unittest.TestCase):
         self.state = Path(area.name) / "settings.json"
         config, _ = defaults()
         config.update(roots=[str(self.music)], demo=True, usb=False, fullscreen=False)
-        save(self.state, config, [])
+        save(self.state, config)
         self.open_player()
 
     def open_player(self):
@@ -90,19 +90,21 @@ class JukeboxTests(unittest.TestCase):
         box = self.box
         self.press("0")
         self.assertEqual((box.mode, box.digits), ("grid", "0"))
+        self.press("0")
+        self.assertEqual((box.mode, box.digits), ("grid", "00"))
         self.press("1")
         self.assertEqual((box.mode, box.focus), ("full", 0))
-        self.press("03", K.Key_Backspace, "2")
-        self.assertEqual((box.digits, box.row), ("0102", 1))
+        self.press("003", K.Key_Backspace, "2")
+        self.assertEqual((box.digits, box.row), ("001002", 1))
         self.assertIsNone(box.current)
         QTest.keyClick(box, K.Key_Enter, PAD)
-        self.assertEqual((box.mode, box.digits, box.current), ("full", "01", (0, 1)))
+        self.assertEqual((box.mode, box.digits, box.current), ("full", "001", (0, 1)))
         self.wait_for(lambda: box.audio.position > 100)
         self.press(K.Key_P)
         self.assertTrue(box.audio.paused)
         self.press(K.Key_P)
         self.assertFalse(box.audio.paused)
-        self.press(K.Key_C, K.Key_0, K.Key_2, K.Key_0, K.Key_1, K.Key_Return)
+        self.press(K.Key_C, "002001", K.Key_Return)
         self.assertEqual(box.queue, [(1, 0)])
         box.audio.seek(box.audio.duration - 350)
         self.wait_for(lambda: box.current == (1, 0))
@@ -111,38 +113,40 @@ class JukeboxTests(unittest.TestCase):
 
     def test_incomplete_and_invalid_codes_and_whole_album(self):
         box = self.box
-        for code in ("00", "11"):
+        for code in ("000", "011"):
             self.press(code)
             self.assertEqual((box.mode, box.digits, box.message), ("grid", "", "Invalid Album"))
-        self.press("1", K.Key_Return)
+        self.press("01", K.Key_Return)
         self.assertIn("album number", box.message)
         self.press("0", "0", K.Key_Return)
         self.assertIn("track number", box.message)
-        self.press("9")
-        self.assertEqual((box.digits, box.message), ("10", "Invalid Song"))
+        self.press("09")
+        self.assertEqual((box.digits, box.message), ("010", "Invalid Song"))
         self.assertIsNone(box.current)
         box.config["whole"] = False
-        self.press("00")
-        self.assertEqual((box.digits, box.message), ("10", "Invalid Song"))
+        self.press("000")
+        self.assertEqual((box.digits, box.message), ("010", "Invalid Song"))
         box.config["whole"] = True
-        self.press("00")
-        self.assertEqual(box.row, -1)
+        self.press("000")
+        self.assertEqual((box.digits, box.row), ("010000", -1))
         self.press(K.Key_Return)
         self.assertEqual((box.current, box.queue), ((9, 0), []))
         self.press(K.Key_N)
         self.assertEqual(box.current, (9, 1))
-        self.press("1000", K.Key_Return)
+        self.press("01000")  # A third digit can still select a numbered track.
+        self.assertEqual(box.current, (9, 1))
+        self.press(K.Key_Return)  # Explicit 00 and Select also starts the album.
         self.assertEqual((box.current, box.queue), ((9, 0), []))
 
     def test_enter_after_invalid_selection_and_repeated_digit(self):
         box = self.box
-        self.press("12", K.Key_Enter)
+        self.press("012", K.Key_Enter)
         self.assertEqual(box.mode, "grid")
-        self.press("0199", K.Key_Enter)
+        self.press("001099", K.Key_Enter)
         self.assertIsNone(box.current)
         self.assertEqual(box.message, "Invalid Song")
-        self.press("022")
-        self.assertEqual(box.digits, "0102")
+        self.press("0022")
+        self.assertEqual(box.digits, "001002")
         self.press(K.Key_Enter)
         self.assertEqual(box.current, (0, 1))
 
@@ -154,15 +158,20 @@ class JukeboxTests(unittest.TestCase):
         self.press(K.Key_Right, K.Key_Right)
         self.assertEqual(box.visible, [4, 5, 6, 7])
         self.press(K.Key_F3)
-        self.assertEqual((box.mode, box.focus, box.digits), ("full", 6, "07"))
-        self.press(K.Key_Escape, "10", K.Key_Right)
-        self.assertEqual((box.mode, box.focus, box.digits), ("full", 0, "01"))
+        self.assertEqual((box.mode, box.focus, box.digits), ("full", 6, "007"))
+        self.press(K.Key_Escape, "010", K.Key_Right)
+        self.assertEqual((box.mode, box.focus, box.digits), ("full", 0, "001"))
         self.press(K.Key_Left, K.Key_Escape)
         self.assertEqual(box.visible, [8, 9])
-        self.press(K.Key_Return, K.Key_Down, K.Key_Return)
+        self.press(K.Key_Return)
+        self.assertEqual((box.mode, box.focus, box.page), ("grid", 9, 8))
+        self.assertIn("number keys", box.message)
+        self.press("0")
+        self.assertFalse(box.message)
+        self.press("10", K.Key_Down, K.Key_Return)
         self.assertEqual((box.mode, box.current), ("full", (9, 1)))
 
-    def test_large_library_uses_per_album_track_width(self):
+    def test_large_library_uses_three_digits_for_both_small_and_large_albums(self):
         box = self.box
         source = Path(box.path((0, 0)))
         for n in range(1, 101):
@@ -175,7 +184,7 @@ class JukeboxTests(unittest.TestCase):
         self.press(K.Key_F5)
         self.wait_for(lambda: box.worker is None)
         self.assertFalse(box.demo)
-        self.assertEqual((box.code((0, 0)), box.code((99, 99))), ("00101", "100100"))
+        self.assertEqual((box.code((0, 0)), box.code((99, 99))), ("001001", "100100"))
         box.config["auto"] = True
         self.press("10010")
         self.assertIsNone(box.current)
@@ -183,92 +192,88 @@ class JukeboxTests(unittest.TestCase):
         self.assertEqual((box.current, box.mode, box.digits), ((99, 99), "full", "100"))
         self.wait_for(lambda: box.audio.position > 0)
 
-    def test_queue_edit_skip_random_priority_and_clear(self):
+    def test_queue_edit_skip_priority_and_clear(self):
         box = self.box
-        self.press("0101", K.Key_Return, "02", K.Key_Return, "03", K.Key_Return,
+        self.press("001001", K.Key_Return, "002", K.Key_Return, "003", K.Key_Return,
                    K.Key_L, K.Key_Down, K.Key_Backspace)
         self.assertEqual((box.mode, box.row, box.queue), ("queue", 0, [(0, 1)]))
-        self.press(K.Key_Escape, K.Key_R, K.Key_N)
-        self.assertTrue(box.random_on)
+        self.press(K.Key_Escape, K.Key_N)
         self.assertEqual(box.current, (0, 1))
-        self.press(K.Key_N)
-        self.assertEqual(box.current, (0, 2))
+        self.assertFalse(box.queue)
         playing = box.current
-        self.press("0201", K.Key_Return, "02", K.Key_Return, "03", K.Key_Return)
+        self.press("002001", K.Key_Return, "002", K.Key_Return, "003", K.Key_Return)
         self.assertTrue(box.queue)
         self.press(K.Key_C)
         self.assertEqual(len(box.queue), 3)
         self.press(K.Key_L, K.Key_Return, K.Key_Return, K.Key_Return, K.Key_C)
         self.assertFalse(box.queue)
         self.assertEqual(box.current, playing)
-        self.press(K.Key_R, K.Key_N)
-        self.assertFalse(box.random_on)
+        self.press(K.Key_N)
         self.assertIsNone(box.current)
 
-    def test_random_starts_only_after_album_and_queue_finish(self):
+    def test_last_requested_song_ends_without_starting_another_track(self):
         box = self.box
-        self.press("0102", K.Key_Return, K.Key_R, K.Key_N)
-        self.assertEqual(box.current, (0, 2))
-        self.press(K.Key_N)
-        self.assertIn(box.current, box.songs)
-        self.assertNotEqual(box.current, (0, 2))
+        self.press("001002", K.Key_Return)
+        self.wait_for(lambda: box.audio.duration > 1000 and box.audio.position > 50)
+        box.audio.seek(box.audio.duration - 350)
+        self.wait_for(lambda: box.current is None)
+        self.assertFalse(box.queue)
+        self.assertFalse(box.bad)
+        self.assertEqual(box.ready_prompt(), "Select album and track")
 
-    def test_full_queue_restart_keeps_current_separate_until_select(self):
+    def test_fresh_start_keeps_cabinet_mapping_and_never_replays_the_old_queue(self):
         from sk_cabinet import DEFAULTS
         box = self.box
         box.config['cabinet'] = DEFAULTS.copy()
         box.add(box.songs[:4])
-        before = list(box.queue)
+        self.assertEqual(len(box.queue), 3)
         self.press(K.Key_Q)
         self.open_player()
         box = self.box
-        self.assertEqual((box.current, box.queue), ((0, 0), before))
-        self.assertTrue(box.audio.paused)
-        self.assertEqual(box.audio.position, 0)
-        self.press("0202", K.Key_Enter)
-        self.assertTrue(box.audio.paused)
-        self.assertEqual(box.queue, before)
-        self.press(K.Key_C, K.Key_Enter)
+        self.assertEqual(box.config['cabinet'], DEFAULTS)
+        self.assertEqual((box.current, box.queue), (None, []))
+        self.press(K.Key_Enter, K.Key_Enter)
+        self.assertEqual(box.message, box.ALBUM_HINT)
+        self.assertEqual((box.mode, box.current, box.queue), ('grid', None, []))
+        self.press("002002", K.Key_Enter)
         self.wait_for(lambda: box.audio.position > 50)
-        self.assertEqual((box.current, box.queue), ((0, 0), before))
-        self.assertFalse(box.audio.paused)
-        self.press(K.Key_N)
-        self.assertEqual((box.current, box.queue), (before[0], before[1:]))
+        self.assertEqual((box.current, box.queue), ((1, 1), []))
 
     def test_nine_still_enters_numbers_and_does_not_intercept_a_later_digit(self):
         box = self.box
-        self.press('09')
+        self.press('009')
         self.assertEqual((box.mode, box.focus), ('full', 8))
         self.press(K.Key_C)
         QTest.keyPress(box, K.Key_9, PAD)
         self.assertEqual(box.digits, '9')
         QTest.keyRelease(box, K.Key_9, PAD)
         self.assertEqual(box.digits, '9')
-        self.press(K.Key_C)
+        self.press(K.Key_C, "0")
         QTest.keyPress(box, K.Key_0)
         QTest.keyPress(box, K.Key_9)
         QTest.keyRelease(box, K.Key_0)
         QTest.keyRelease(box, K.Key_9)
         self.assertEqual((box.mode, box.focus), ('full', 8))
 
-    def test_settings_and_queue_restore_without_autoplay(self):
+    def test_restart_remembers_volume_and_bindings_only(self):
         box = self.box
         box.config["bindings"] = {"Pause": int(K.Key_X), "Singles": int(K.Key_Y)}
-        self.press(K.Key_PageDown, "0101", K.Key_Return, "02", K.Key_Return, "03", K.Key_Return, K.Key_Q)
+        self.press(K.Key_PageDown, "001001", K.Key_Return, "002", K.Key_Return, "003", K.Key_Return, K.Key_Q)
         self.assertFalse(box.isVisible())
         self.open_player()
         box = self.box
         self.assertEqual(box.config["bindings"], {"Pause": int(K.Key_X)})
         self.assertEqual(box.config["volume"], 40)
         self.assertIsNone(box.current)
-        self.assertEqual(box.queue, [(0, 0), (0, 1), (0, 2)])
-        self.press(K.Key_P)
+        self.assertFalse(box.queue)
+        self.press(K.Key_P, K.Key_X)
         self.assertIsNone(box.current)
+        self.press("001001", K.Key_Return)
+        self.wait_for(lambda: box.audio.position > 50)
         self.press(K.Key_X)
-        self.assertEqual(box.current, (0, 0))
-        box.config["restore"] = False
-        self.press(K.Key_Q)
-        self.assertEqual(load(self.state)[2], [])
+        self.assertTrue(box.audio.paused)
+        self.press(K.Key_X)
+        self.assertFalse(box.audio.paused)
 
     def test_cabinet_display_and_mouse_controls(self):
         from PySide6.QtCore import QPoint
@@ -282,7 +287,7 @@ class JukeboxTests(unittest.TestCase):
         QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(745, 119))
         self.assertEqual(box.current, (2, 1))
         self.wait_for(lambda: box.audio.position > 150)
-        self.assertEqual((box.mode, box.digits), ("full", "03"))
+        self.assertEqual((box.mode, box.digits), ("full", "003"))
         self.press(K.Key_C)
         QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(180, 180))
         self.assertEqual((box.mode, box.focus, box.queue), ("full", 0, []))
@@ -296,7 +301,7 @@ class JukeboxTests(unittest.TestCase):
         self.press(K.Key_E)
         exported = (self.state.parent / "Lists" / "SongList.txt").read_text().splitlines()
         self.assertEqual(len(exported), 30)
-        self.assertTrue(exported[0].startswith(f"0101\t{box.albums[0].artist}"))
+        self.assertTrue(exported[0].startswith(f"001001\t{box.albums[0].artist}"))
 
     def test_track_search_and_artist_jump(self):
         from PySide6.QtCore import QTimer
@@ -382,5 +387,5 @@ class JukeboxTests(unittest.TestCase):
         self.assertEqual(len(box.albums), 1)
         self.assertIsNone(box.albums[0].cover)
         self.assertFalse(box.grab().isNull())
-        self.press("101", K.Key_Enter)
+        self.press("001001", K.Key_Enter)
         self.assertEqual(box.current, (0, 0))

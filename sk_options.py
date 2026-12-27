@@ -262,10 +262,9 @@ class Options(QDialog):
         queue_row.addStretch()
         page.addLayout(queue_row)
         page.addWidget(_label("The playing song doesn’t count. Lowering the limit keeps existing requests."))
-        self._check(page, "whole", "Use track 00 to start an album without queuing its songs")
+        self._check(page, "whole", "Use 000 or 00 + Select to start an album without queuing its songs")
         self._check(page, "auto", "Queue a complete number without pressing Enter")
         self._check(page, "duplicates", "Allow the same song in the queue more than once")
-        self._check(page, "restore", "Restore the queue when the jukebox restarts")
         page.addStretch()
 
     def _themes(self):

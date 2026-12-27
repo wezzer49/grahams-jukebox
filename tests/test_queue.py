@@ -1,5 +1,6 @@
-"""Local request limits and album continuation with generated silent tracks."""
+"""Local requests and explicit album playback with generated silent tracks."""
 
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
@@ -39,7 +40,7 @@ class QueueTests(unittest.TestCase):
         config.update(roots=[str(root)], demo=False, usb=False, auto=False, fullscreen=False,
                       cabinet=DEFAULTS | {"Clear": int(CLEAR)})
         self.state = root / "settings.json"
-        save(self.state, config, [])
+        save(self.state, config)
         self.open_player()
 
     def open_player(self):
@@ -70,17 +71,25 @@ class QueueTests(unittest.TestCase):
             QTest.keyClicks(self.box, code)
             QTest.keyClick(self.box, K.Key_Return)
 
+    def assert_settings_only(self):
+        text = self.state.read_text()
+        saved = json.loads(text)
+        self.assertNotIn("pending", saved)
+        self.assertNotIn("restore", saved)
+        self.assertNotIn("queue", saved)
+        self.assertNotIn(".wav", text)
+
     def test_fourth_waiting_request_is_refused_until_a_place_opens(self):
         b = self.box
-        self.request("0101", "0201", "0302", "0403")
+        self.request("001001", "002001", "003002", "004003")
         waiting = [(1, 0), (2, 1), (3, 2)]
         self.assertEqual((b.current, b.queue), ((0, 0), waiting))
-        self.request("0502")
+        self.request("005002")
         self.assertEqual((b.current, b.queue), ((0, 0), waiting))
         self.assertIn("full", b.message.lower())
         QTest.keyClick(b, K.Key_N)
         self.assertEqual((b.current, b.queue), (waiting[0], waiting[1:]))
-        self.request("0502")
+        self.request("005002")
         self.assertEqual((b.current, b.queue), (waiting[0], waiting[1:] + [(4, 1)]))
 
     def test_batch_from_idle_has_one_playing_and_three_waiting(self):
@@ -92,15 +101,15 @@ class QueueTests(unittest.TestCase):
     def test_flipbook_animates_only_accepted_requests_while_first_disc_is_moving(self):
         b = self.box
         b.configure(dict(b.config, theme="flipbook", queue_limit=3))
-        first, second, third, fourth, extra = b.songs[::3][:5]
-        self.request(b.code(first))
+        first, second, third, fourth = b.songs[::3][:4]
+        self.request("001001")
         self.assertEqual((b.current, b.motion.flight), (first, first[0]))
         self.assertFalse(b.motion.drops)
-        self.request(b.code(second))
+        self.request("002001")
         self.assertEqual([(d.slot, d.song) for d in b.motion.drops], [(0, second)])
-        self.request(b.code(second), b.code(first))
+        self.request("002001", "001001")
         self.assertEqual([(d.slot, d.song) for d in b.motion.drops], [(0, second)])
-        self.request(b.code(third), b.code(fourth), b.code(extra))
+        self.request("003001", "004001", "005001")
         self.assertIn("full", b.message.lower())
         self.assertEqual((b.current, b.motion.flight), (first, first[0]))
         self.assertEqual(b.queue, [second, third, fourth])
@@ -115,7 +124,7 @@ class QueueTests(unittest.TestCase):
         b = self.box
         b.configure(dict(b.config, theme="flipbook", queue_limit=3))
         first, second, third, fourth = b.songs[::3][:4]
-        self.request(*(b.code(song) for song in (first, second, third, fourth)))
+        self.request("001001", "002001", "003001", "004001")
         QTest.keyClick(b, K.Key_L)
         QTest.keyClick(b, K.Key_Down)
         QTest.keyClick(b, K.Key_Return)
@@ -145,6 +154,7 @@ class QueueTests(unittest.TestCase):
             return dialog
 
         dialog = player_tab()
+        self.assertNotIn("restore", dialog.checks)
         combo = dialog.queue_limit
         self.assertEqual([combo.itemData(i) for i in range(combo.count())], list(range(1, 11)))
         self.assertEqual(combo.currentData(), 3)
@@ -166,27 +176,53 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(load(state)[0]["queue_limit"], 3)
         for value, expected in ((0, 1), (7, 7), (99, 10), ("5", 3), (True, 3)):
             with self.subTest(value=value):
-                save(state, dict(self.box.config, queue_limit=value), [])
+                save(state, dict(self.box.config, queue_limit=value))
                 self.assertEqual(load(state)[0]["queue_limit"], expected)
 
-    def test_one_to_ten_waiting_excludes_current_and_restores_full_queue(self):
+    def test_one_to_ten_waiting_excludes_current_and_only_settings_survive_restart(self):
         b = self.box
         b.configure(dict(b.config, queue_limit=1))
-        self.request("0101", "0102", "0201")
+        self.request("001001", "001002", "002001")
         self.assertEqual((b.current, b.queue), ((0, 0), [(0, 1)]))
         self.assertIn("full", b.message.lower())
         b.configure(dict(b.config, queue_limit=10))
         b.add(b.songs[2:14])
         self.assertEqual((b.current, b.queue), (b.songs[0], b.songs[1:11]))
+        self.assert_settings_only()
+        b.configure(dict(b.config, volume=37))
+        self.assert_settings_only()
         b.close()
-        b = self.open_player()
-        self.assertEqual(b.config["queue_limit"], 10)
-        self.assertEqual((b.current, b.queue), (b.songs[0], b.songs[1:11]))
-        self.assertEqual(b.audio.cued, Path(b.path(b.current)))
-        self.assertTrue(b.audio.paused)
-        QTest.keyClick(b, K.Key_Return)
-        self.assertIsNone(b.audio.cued)
-        self.assertEqual((b.current, b.queue), (b.songs[0], b.songs[1:11]))
+        self.assert_settings_only()
+        with patch("sk_jukebox.Audio.play") as play:
+            b = self.open_player()
+            self.assertEqual((b.config["queue_limit"], b.config["volume"]), (10, 37))
+            self.assertEqual((b.current, b.queue), (None, []))
+            for _ in range(2):
+                QTest.keyClick(b, K.Key_Return)
+                self.assertEqual((b.mode, b.digits, b.message), ("grid", "", b.ALBUM_HINT))
+                self.assertEqual((b.current, b.queue), (None, []))
+            QTest.keyClick(b, K.Key_P)
+            play.assert_not_called()
+
+    def test_old_saved_queue_is_ignored_and_dropped_on_save(self):
+        b = self.box
+        paths = [b.path(song) for song in b.songs[:4]]
+        b.close()
+        legacy = json.loads(self.state.read_text())
+        legacy.update(restore=True, pending=paths, volume=39)
+        self.state.write_text(json.dumps(legacy))
+        config, _ = load(self.state)
+        self.assertNotIn("restore", config)
+        self.assertNotIn("pending", config)
+        with patch("sk_jukebox.Audio.play") as play:
+            b = self.open_player()
+            self.assertEqual(b.config["volume"], 39)
+            self.assertEqual((b.current, b.queue), (None, []))
+            self.assertNotIn("restored", b.message.lower())
+            QTest.keyClick(b, K.Key_P)
+            play.assert_not_called()
+        b.close()
+        self.assert_settings_only()
 
     def test_lowering_limit_preserves_requests_until_below_limit(self):
         b = self.box
@@ -197,10 +233,8 @@ class QueueTests(unittest.TestCase):
         b.refresh()
         self.wait(lambda: b.worker is None)
         self.assertEqual((b.current, b.queue), (b.songs[0], b.songs[1:6]))
-        b.close()
-        b = self.open_player()
-        self.assertEqual(b.config["queue_limit"], 2)
-        self.assertTrue(b.audio.paused)
+        self.assertEqual(load(self.state)[0]["queue_limit"], 2)
+        self.assert_settings_only()
         for i in range(4):
             b.add([b.songs[6]])
             self.assertIn("full", b.message.lower())
@@ -211,7 +245,7 @@ class QueueTests(unittest.TestCase):
 
     def test_batch_fills_only_free_places_and_skips_duplicates(self):
         b = self.box
-        self.request("0101", "0201")
+        self.request("001001", "002001")
         b.add([(1, 0), (1, 1), (1, 2)])
         self.assertEqual((b.current, b.queue), ((0, 0), [(1, 0), (1, 1), (1, 2)]))
         QTest.keyClick(b, K.Key_N)
@@ -219,14 +253,23 @@ class QueueTests(unittest.TestCase):
         self.assertEqual((b.current, b.queue), ((1, 0), [(1, 1), (1, 2), (2, 0)]))
         self.assertIn('full', b.message.lower())
 
-    def test_zero_zero_plays_through_album_without_queueing_and_stops_at_end(self):
+    def test_random_shortcut_is_gone_and_single_song_stops(self):
+        b = self.box
+        self.assertNotIn("Random", b.keys)
+        QTest.keyClick(b, K.Key_R)
+        self.assertIsNone(b.current)
+        self.request("001001")
+        QTest.keyClick(b, K.Key_R)
+        self.assertEqual((b.current, b.queue), ((0, 0), []))
+        b.audio.finished.emit()
+        self.assertEqual((b.current, b.queue), (None, []))
+        self.assert_settings_only()
+
+    def test_start_album_plays_through_album_without_queueing_and_stops_at_end(self):
         b = self.box
         b.configure(dict(b.config, queue_limit=1, theme="flipbook"))
-        self.request("0102")
-        QTest.keyClick(b, K.Key_R)
-        self.assertTrue(b.random_on)
-        self.request("0400")
-        self.assertFalse(b.random_on)
+        self.request("001002")
+        self.request("004000")
         self.assertEqual(b.motion.flight, 3)
         self.assertFalse(b.motion.drops)
         for track in range(3):
@@ -235,59 +278,76 @@ class QueueTests(unittest.TestCase):
         self.assertIsNone(b.current)
         self.assertFalse(b.queue)
 
-    def test_new_request_takes_priority_over_zero_zero_album_continuation(self):
+    def test_new_request_ends_album_run_even_if_it_is_the_next_album_track(self):
         b = self.box
-        self.request("0400", "0702")
-        self.assertEqual((b.current, b.queue), ((3, 0), [(6, 1)]))
-        b.audio.finished.emit()
-        self.assertEqual((b.current, b.queue), ((6, 1), []))
+        for code, song in (("007002", (6, 1)), ("004002", (3, 1))):
+            with self.subTest(code=code):
+                self.request("004000", code)
+                self.assertEqual((b.current, b.queue), ((3, 0), [song]))
+                b.audio.finished.emit()
+                self.assertEqual((b.current, b.queue), (song, []))
+                b.audio.finished.emit()
+                self.assertEqual((b.current, b.queue), (None, []))
 
-    def test_zero_zero_starts_immediately_and_preserves_full_queue_in_order(self):
+    def test_start_album_starts_immediately_and_preserves_full_queue_in_order(self):
         b = self.box
-        self.request("0102", "0201", "0302", "0403")
+        self.request("001002", "002001", "003002", "004003")
         waiting = [(1, 0), (2, 1), (3, 2)]
         self.assertEqual(b.queue, waiting)
         self.assertEqual(len(b.queue), b.config["queue_limit"])
-        self.request("0500")
+        self.request("005000")
         self.assertEqual((b.current, b.queue), ((4, 0), waiting))
-        self.assertEqual(load(self.state)[2], [b.path(song) for song in [b.current, *waiting]])
+        self.assert_settings_only()
         for index, song in enumerate(waiting):
             b.audio.finished.emit()
             self.assertEqual((b.current, b.queue), (song, waiting[index + 1:]))
 
     def check_request_priority(self, advance):
         b = self.box
-        self.request("0101", "0401")
+        self.request("001001", "004001")
         QTest.keyClick(b, CLEAR)
-        QTest.keyClicks(b, "07")  # Browse a different album during playback.
+        QTest.keyClicks(b, "007")  # Browse a different album during playback.
         self.assertEqual(b.focus, 6)
-        for expected in ((3, 0), (3, 1), (3, 2), None):
+        for expected in ((3, 0), None):
             advance()
             self.assertEqual(b.current, expected)
             self.assertFalse(b.queue)
+        self.assert_settings_only()
 
-    def test_finish_prefers_requests_then_follows_the_playing_album(self):
+    def test_finish_plays_waiting_requests_then_stops(self):
         self.check_request_priority(self.box.audio.finished.emit)
 
-    def test_manual_next_prefers_requests_then_follows_the_playing_album(self):
+    def test_manual_next_plays_waiting_requests_then_stops(self):
         self.check_request_priority(lambda: QTest.keyClick(self.box, K.Key_N))
 
-    def test_decoder_advances_once_then_stops_at_album_end(self):
+    def test_hold_cancel_plays_waiting_requests_then_stops(self):
         b = self.box
-        self.request("0602")
-        for song, following in (((5, 1), (5, 2)), ((5, 2), None)):
+
+        def hold():
+            QTest.keyPress(b, CLEAR)
+            self.assertTrue(b.hold_clear.isActive())
+            b.hold_clear.stop()
+            b.hold_clear.timeout.emit()
+            QTest.keyRelease(b, CLEAR)
+
+        self.check_request_priority(hold)
+
+    def test_decoder_advances_once_then_stops_before_album_end(self):
+        b = self.box
+        self.request("006001", "006002")
+        for song, following in (((5, 0), (5, 1)), ((5, 1), None)):
             self.wait(lambda: b.current == song and b.audio.duration > 1000 and b.audio.position > 75)
             b.audio.seek(b.audio.duration - 300)
             self.wait(lambda: b.current == following)
-            self.assertFalse(b.queue)
             self.assertFalse(b.bad)
+        self.assertFalse(b.queue)
 
     def test_learned_clear_never_deletes_waiting_songs(self):
         b = self.box
-        self.request("0101", "0302", "0403")
+        self.request("001001", "003002", "004003")
         QTest.keyClick(b, CLEAR)
-        QTest.keyClicks(b, "02")
-        self.assertEqual(b.digits, "02")
+        QTest.keyClicks(b, "002")
+        self.assertEqual(b.digits, "002")
         QTest.keyClick(b, CLEAR)
         self.assertEqual((b.mode, b.digits), ("grid", ""))
         self.assertEqual((b.current, b.queue), ((0, 0), [(2, 1), (3, 2)]))
@@ -299,13 +359,13 @@ class QueueTests(unittest.TestCase):
 
     def test_two_second_hold_skips_once_without_editing_track_number(self):
         b = self.box
-        self.request("0101", "0201", "0301", "0401")
-        QTest.keyClicks(b, "02")
+        self.request("001001", "002001", "003001", "004001")
+        QTest.keyClicks(b, "002")
         self.assertEqual(b.hold_clear.interval(), 2000)
         self.assertTrue(b.hold_clear.isSingleShot())
         QTest.keyPress(b, K.Key_C)
         QTest.qWait(1500)
-        self.assertEqual((b.current, b.digits), ((0, 0), "0402"))
+        self.assertEqual((b.current, b.digits), ((0, 0), "004002"))
         self.wait(lambda: b.current == (1, 0))
         self.assertFalse(b.hold_clear.isActive())
         for kind in (QEvent.Type.KeyRelease, QEvent.Type.KeyPress):
@@ -313,15 +373,15 @@ class QueueTests(unittest.TestCase):
             self.app.sendEvent(b, event)
         self.assertFalse(b.hold_clear.isActive())
         QTest.keyRelease(b, K.Key_C)
-        self.assertEqual((b.mode, b.digits), ("full", "0402"))
+        self.assertEqual((b.mode, b.digits), ("full", "004002"))
         self.assertEqual((b.current, b.queue), ((1, 0), [(2, 0), (3, 0)]))
         QTest.keyClick(b, K.Key_C)
-        self.assertEqual(b.digits, "040")
+        self.assertEqual(b.digits, "00400")
 
     def test_learned_hold_skips_only_the_track_present_at_press(self):
         b = self.box
         b.hold_clear.setInterval(50)
-        self.request("0101", "0201", "0301", "0401")
+        self.request("001001", "002001", "003001", "004001")
         QTest.keyPress(b, CLEAR)
         b.audio.finished.emit()
         self.wait(lambda: not b.hold_clear.isActive())
@@ -331,27 +391,26 @@ class QueueTests(unittest.TestCase):
         self.wait(lambda: not b.hold_clear.isActive())
         QTest.keyRelease(b, CLEAR)
         self.assertEqual((b.current, b.queue), ((2, 0), [(3, 0)]))
-        self.assertEqual((b.mode, b.digits), ("full", "04"))
+        self.assertEqual((b.mode, b.digits), ("full", "004"))
 
-    def test_hold_without_a_current_track_leaves_restored_queue_stopped(self):
+    def test_hold_without_a_current_track_leaves_idle_player_and_digits_untouched(self):
         b = self.box
-        b.queue = b.songs[:3]
         b.hold_clear.setInterval(50)
-        QTest.keyClicks(b, "020")
+        QTest.keyClicks(b, "0020")
         QTest.keyPress(b, CLEAR)
         self.wait(lambda: not b.hold_clear.isActive())
         QTest.keyRelease(b, CLEAR)
-        self.assertEqual((b.mode, b.digits), ("full", "020"))
-        self.assertEqual((b.current, b.queue), (None, b.songs[:3]))
+        self.assertEqual((b.mode, b.digits), ("full", "0020"))
+        self.assertEqual((b.current, b.queue), (None, []))
         QTest.keyClick(b, CLEAR)
-        self.assertEqual(b.digits, "02")
+        self.assertEqual(b.digits, "002")
 
     def test_waiting_requests_leave_footer_clear_in_all_themes(self):
         import sk_flipbook
         from sk_config import THEMES
 
         b = self.box
-        self.request("0101", "0201", "0302")
+        self.request("001001", "002001", "003002")
         QTest.keyClick(b, CLEAR)
         for theme in THEMES:
             with self.subTest(theme=theme):

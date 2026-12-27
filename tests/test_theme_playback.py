@@ -1,4 +1,4 @@
-"""Change themes during a real, muted demo track and reopen the saved queue."""
+"""Keep music playing across theme changes and restart with only the theme saved."""
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -31,9 +31,9 @@ class ThemePlaybackTests(unittest.TestCase):
         root = Path(self.enterContext(TemporaryDirectory()))
         self.state = root / "settings.json"
         config, _ = defaults()
-        config.update(roots=[str(root)], demo=True, usb=False, restore=True, fullscreen=False,
+        config.update(roots=[str(root)], demo=True, usb=False, fullscreen=False,
                       theme="classic", setup_done=True)
-        save(self.state, config, [])
+        save(self.state, config)
         self.box = None
         self.addCleanup(self.close)
 
@@ -59,14 +59,13 @@ class ThemePlaybackTests(unittest.TestCase):
             self.box = None
             QTest.qWait(8)
 
-    def check_player(self, theme):
+    def check_theme(self, theme):
         box = self.box
         self.assertIsNone(box.theme_preview)
         self.assertEqual(load(self.state)[0]["theme"], theme)
         self.assertEqual(box.config["theme"], theme)
         self.assertFalse(box.grab().isNull())
         self.assertIs(box.skin, SKINS[theme])
-        self.assertEqual([box.current, *box.queue], REQUESTS)
 
     def choose(self, theme, action):
         box = self.box
@@ -92,23 +91,25 @@ class ThemePlaybackTests(unittest.TestCase):
         QTimer.singleShot(30, box, click)
         QTest.keyClick(box, Qt.Key.Key_O)
         self.assertEqual(seen, [(SKINS[theme], theme, previous, False)])
-        self.check_player(theme if action == "Save" else previous)
+        self.check_theme(theme if action == "Save" else previous)
+        self.assertEqual([box.current, *box.queue], REQUESTS)
         self.assertFalse(box.audio.paused)
         after = box.audio.position
         self.wait(lambda: box.audio.position > after)
 
-    def test_preview_cancel_save_and_resume_all_themes(self):
+    def test_preview_cancel_save_and_start_fresh_in_all_themes(self):
         self.open()
-        self.box.add(REQUESTS)
-        self.wait(lambda: self.box.audio.position > 0)
         for theme in ("midnight", "vinyl", "flipbook", "classic"):
             with self.subTest(theme=theme):
+                self.box.add(REQUESTS)
+                self.wait(lambda: self.box.audio.position > 0)
                 self.choose(theme, "Cancel")
                 self.choose(theme, "Save")
                 self.close()
                 self.open()
-                self.check_player(theme)
-                self.assertTrue(self.box.audio.paused)
+                self.check_theme(theme)
+                self.assertIsNone(self.box.current)
+                self.assertFalse(self.box.queue)
                 QTest.keyClick(self.box, Qt.Key.Key_P)
-                self.wait(lambda: self.box.audio.position > 0)
-                self.check_player(theme)
+                self.assertIsNone(self.box.current)
+                self.assertEqual(self.box.audio.position, 0)

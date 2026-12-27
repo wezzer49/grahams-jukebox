@@ -55,7 +55,7 @@ class StartupGreeting(QTimer):
         player = self.parent()
         if (monotonic() >= self.deadline or player.closing
                 or not player.isVisible() or not player.config['volume']
-                or (player.current and not player.audio.cued)):
+                or player.current):
             self.cancel()
             return
         if player.worker:

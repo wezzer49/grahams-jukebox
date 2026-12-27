@@ -10,7 +10,6 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QLinearGradient, QPaint
 
 from sk_disc import draw_disc
 from sk_display import LEFT, MID, RIGHT, clock_text
-from sk_library import next_on_album
 from sk_turn import turn_sheet
 
 PAPER = '#f5efdd'
@@ -77,9 +76,9 @@ def slot_box(view, height, slot):
 def art_box(view, height, slot=None):
     """Shared coordinates for the printed case and the moving CD."""
     if slot is None:
-        # Leave room on the paper for the selection fields above the sleeve.
-        size = min(404, height-196)
-        return Box(48 + (404-size)*.66, 74 + (height-size-184)/2, size, size)
+        # Centre the open sleeve and caption together on the left page.
+        size = min(404, height-142)
+        return Box(48 + (404-size)*.66, (height-size-96)/2, size, size)
     cell = slot_box(view, height, slot)
     if cell.width() == WIDTH:
         size = min(404, height-56)
@@ -169,10 +168,10 @@ def binding(p, height):
             p.fillRect(Box(x, y-4, 2, 8), QColor(32, 29, 19, 83))
 
 
-def album_id(view, i, x, y, focused):
+def album_id(view, i, x, y):
     code = view.number(i)
     w = max(61, len(code)*20+12)
-    panel(view.p, Box(x, y, w, 53), FIRE if focused else INK, 4)
+    panel(view.p, Box(x, y, w, 53), INK, 4)
     label(view.p, Box(x, y, w, 53), code, 33, WHITE, align=MID, mono=True, spacing=-1)
     return x+w+14
 
@@ -181,9 +180,8 @@ def print_slot(view, i, n, height, extension):
     p = view.p
     box = art_box(view, height, n)
     cell = slot_box(view, height, n)
-    selected = view.focus == i
     view.hit(cell.translated(LEFT_EDGE, TOP), lambda _, j=i: view.full(j))
-    case(view, i, box, extension if selected else .55, 44*n + (extension-1)*110 if selected else 44*n)
+    case(view, i, box, .68*extension, 44*n + (extension-1)*110)
     if cell.width() == WIDTH:
         area = Box(SPINE+54, height/2-130, SPINE-108, 260)
     elif cell.height() == height:
@@ -195,7 +193,7 @@ def print_slot(view, i, n, height, extension):
     code = view.number(i)
     width = max(61, len(code)*20+12)
     center = area.center().x()
-    album_id(view, i, center-width/2, area.y(), selected)
+    album_id(view, i, center-width/2, area.y())
     for start, end in [(area.x(), center-width/2-10), (center+width/2+10, area.right())]:
         if end > start:
             p.fillRect(Box(start, area.y()+26, end-start, 1.5), QColor('#aca996'))
@@ -207,20 +205,18 @@ def spread(view, height, extension):
     p = view.p
     i = view.focus
     album = view.albums[i]
-    readout = Box(26, 14, SPINE-70, 46)
-    panel(p, readout, INK, 5)
-    view.selection_display(readout.adjusted(9, 0, -9, 0), 24)
     box = art_box(view, height)
     case(view, i, box, extension, -115*(1-extension))
     y = box.bottom()+26
-    tx = album_id(view, i, 42, y+6, True)
+    tx = album_id(view, i, 42, y+6)
     heading, detail = album.caption
     label(p, Box(tx, y, 566-tx, 35), heading, 31, INK, spacing=-.6)
     label(p, Box(tx, y+35, 566-tx, 30), detail, 24, FAINT, False)
     view.hit(box.translated(LEFT_EDGE, TOP), 'Back')
     count = len(album.tracks)
     x, w = SPINE+51, SPINE-87
-    label(p, Box(x, 17, 295, 38), 'Track listing', 29, INK, spacing=-.7)
+    label(p, Box(x, 17, 188, 38), 'Track listing', 29, INK, spacing=-.7)
+    view.selection_display(Box(x+190, 17, 108, 38), 26, '#b43814')
     bottom = 54 if view.config['whole'] else 13
     available = height-78-bottom
     line = min(47, max(27, math.floor(available / count)))
@@ -442,16 +438,7 @@ def deck(view, h, status, motion=None):
     else:
         draw_disc(p, Box(35, y+18, 110, 110))
         label(p, Box(172, y+14, 499, 28), 'READY', 16, MINT, spacing=2)
-        if view.digits:
-            instruction = view.selection_prompt()
-        elif view.queue:
-            instruction = 'Resume your queue'
-            view.hit(Box(20, y+10, 669, 120), 'Pause')
-        elif view.albums:
-            instruction = 'Enter an album number'
-        else:
-            instruction = 'Choose a music folder'
-        label(p, Box(171, y+44, 500, 39), instruction, 27, WHITE, spacing=-.4)
+        label(p, Box(171, y+44, 500, 39), view.ready_prompt(), 27, WHITE, spacing=-.4)
         label(p, Box(172, y+86, 502, 32), f'{view.album_count}    /    {view.track_count}', 19, GREY, False)
         if not view.queue:
             view.hit(Box(20, y+86, 669, 40), 'Options')
@@ -479,7 +466,7 @@ def deck(view, h, status, motion=None):
             group.append((i, j, box.x(), box.y(), title))
 
     if not view.queue:
-        following = next_on_album(view.albums, view.current, view.bad)
+        following = view.following_track
         if following:
             i, j = following
             label(p, Box(986, y+45, 268, 25), 'Next on this album', 17, GREY, False)

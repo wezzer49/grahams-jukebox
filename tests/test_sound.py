@@ -1,5 +1,6 @@
 """Simulate Linux audio and Bluetooth from the settings cog through a restart."""
 from dataclasses import replace
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
@@ -121,7 +122,7 @@ class AudioTests(unittest.TestCase):
         self.settle()
         return self.sound
 
-    def test_select_during_search_pair_test_and_remember_without_losing_queue(self):
+    def test_select_during_search_pair_test_and_remember_speaker_and_volume(self):
         s = self.open()
         self.assertEqual(self.radio.calls, [])
         self.assertTrue(s.routes.topLevelItem(2).isDisabled())
@@ -145,10 +146,11 @@ class AudioTests(unittest.TestCase):
             audio.return_value.stop.assert_called_once()
         with TemporaryDirectory() as d:
             path = Path(d)/'state.json'
-            songs = ['A', 'B', 'C']
-            save(path, dict(self.dialog.config, restore=True), songs)
-            cfg, _, queue = load(path)
-            self.assertEqual(queue, songs)
+            save(path, self.dialog.config)
+            cfg, _ = load(path)
+            saved = json.loads(path.read_text())
+            self.assertNotIn('pending', saved)
+            self.assertNotIn('restore', saved)
             self.assertEqual(cfg['volume'], 75)
             self.assertEqual({k: cfg[k] for k in SAVED}, SAVED)
 

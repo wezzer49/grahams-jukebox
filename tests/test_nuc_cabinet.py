@@ -42,7 +42,7 @@ class CabinetStartupTests(unittest.TestCase):
         config, _ = defaults()
         config.update(roots=[str(root / "Music")], demo=True, usb=False, setup_done=False,
                       fullscreen=False, theme="classic", page_size=2, auto=False)
-        save(self.state, config, [])
+        save(self.state, config)
 
     def wait(self, ready):
         deadline = time.monotonic() + 10
@@ -181,26 +181,28 @@ class CabinetStartupTests(unittest.TestCase):
         self.assertEqual(box.visible, [2, 3])
         self.press(PREV)
         self.assertEqual(box.page, 0)
-        self.press(DIGITS["0"], DIGITS["1"])
+        self.press(DIGITS["0"], DIGITS["0"])
+        self.assertEqual((box.mode, box.digits), ("grid", "00"))
+        self.press(DIGITS["1"])
         self.assertEqual((box.mode, box.focus), ("full", 0))
         self.press(CLEAR)
         self.assertEqual((box.mode, box.digits), ("grid", ""))
-        self.press(*(DIGITS[d] for d in "0102"), SELECT)
+        self.press(*(DIGITS[d] for d in "001002"), SELECT)
         self.wait(lambda: box.audio.position > 0)
         self.assertEqual(box.current, (0, 1))
-        self.assertEqual((box.mode, box.digits), ("full", "01"))
-        self.press(DIGITS["0"], DIGITS["3"], SELECT)
+        self.assertEqual((box.mode, box.digits), ("full", "001"))
+        self.press(*(DIGITS[d] for d in "003"), SELECT)
         self.assertEqual(box.queue, [(0, 2)])
         # The learned Clear key removes one track digit per tap.
-        for entry in ("0", "01"):
+        for entry in ("0", "00", "001"):
             with self.subTest(entry=entry):
                 self.press(*(DIGITS[d] for d in entry))
-                self.assertEqual(box.digits, "01" + entry)
+                self.assertEqual(box.digits, "001" + entry)
                 for remaining in range(len(entry)-1, -1, -1):
                     self.press(CLEAR)
-                    self.assertEqual((box.mode, box.focus, box.digits), ("full", 0, "01" + entry[:remaining]))
+                    self.assertEqual((box.mode, box.focus, box.digits), ("full", 0, "001" + entry[:remaining]))
                 self.assertEqual((box.current, box.queue), ((0, 1), [(0, 2)]))
-        self.press(CLEAR, *(DIGITS[d] for d in "0203"), SELECT)
+        self.press(CLEAR, *(DIGITS[d] for d in "002003"), SELECT)
         self.assertEqual(box.queue, [(0, 2), (1, 2)])
         self.network.current.assert_called_once_with()
         self.network.scan.assert_not_called()

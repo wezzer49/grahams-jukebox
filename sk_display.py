@@ -15,7 +15,6 @@ from sk_brand import APP_NAME
 class _Skin:
     background: str = '#000000'
     panel: str = '#000000'
-    focus: str = '#000000'
     text: str = '#ffffff'
     muted: str = '#b7b7ba'
     rule: str = '#909094'
@@ -31,17 +30,17 @@ class _Skin:
 
 _CLASSIC = _Skin()
 _MIDNIGHT = _Skin(
-    background='#061329', panel='#112947', focus='#173d60', text='#f0f8ff',
+    background='#061329', panel='#112947', text='#f0f8ff',
     muted='#a5c4e7', rule='#4e749a', accent='#54eaf4', meter='#439dff',
     high='#52eccc', idle='#235782', rail='#2c527c', progress='#53deee',
     selected='#70ebf9', title_font='DejaVu Sans')
 _VINYL = _Skin(
-    background='#231019', panel='#421c26', focus='#602935', text='#fff3d8',
+    background='#231019', panel='#421c26', text='#fff3d8',
     muted='#e9c2a1', rule='#99664c', accent='#ffca6c', meter='#ec764c',
     high='#ffae52', idle='#773b32', rail='#793834', progress='#f2ad4d',
     selected='#f9c46b', title_font='Liberation Serif')
 _FLIPBOOK = _Skin(
-    background='#101b1e', panel='#213135', focus='#354344', text='#fff8e6',
+    background='#101b1e', panel='#213135', text='#fff8e6',
     muted='#afbfbc', rule='#54615d', accent='#ff7846', meter='#5ae3c4',
     high='#ffb65c', idle='#324743', rail='#42514e', progress='#ff6732',
     selected='#ff965c')
@@ -117,6 +116,22 @@ class SettingsButton(QToolButton):
 
 
 class Display:
+    ALBUM_HINT = 'Enter an album number using the number keys'
+
+    @property
+    def width_album(self):
+        return max(3, len(str(len(self.albums))))
+
+    def width_track(self, i):
+        return max(3, len(str(len(self.albums[i].tracks))))
+
+    def number(self, i):
+        return str(i + 1).zfill(self.width_album)
+
+    def code(self, song):
+        i, j = song
+        return self.number(i) + str(j + 1).zfill(self.width_track(i))
+
     @staticmethod
     @lru_cache(maxsize=28)
     def cover(path):
@@ -201,6 +216,8 @@ class Display:
             self.footer(top + 10)
             if flip:
                 self.motion.travel(self, h, now)
+            if self.mode == 'grid' and self.message == self.ALBUM_HINT:
+                self.album_hint(top)
         finally:
             p.end()
             self.p = None
@@ -248,12 +265,9 @@ class Display:
         self.p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         self.p.setBrush(Qt.BrushStyle.NoBrush)
 
-    def album_number(self, rect, code, focused):
+    def album_number(self, rect, code):
         if self.skin is _CLASSIC:
             self.text(rect, code, 36, True, MID, mono=True)
-            if focused:
-                self.line(rect.center().x() - 18, rect.bottom(), rect.center().x() + 18,
-                          rect.bottom(), self.skin.accent, 2.3)
             return
         center = rect.center()
         if self.skin is _VINYL:
@@ -270,7 +284,7 @@ class Display:
         else:
             self.text(rect, code, 36, True, MID, self.skin.accent, True)
         gap = max(40, 12 * len(code) + 9)
-        color = self.skin.accent if focused else self.skin.rule
+        color = self.skin.rule
         self.line(rect.left() + 8, center.y(), center.x() - gap, center.y(), color)
         self.line(center.x() + gap, center.y(), rect.right() - 8, center.y(), color)
 
@@ -327,11 +341,8 @@ class Display:
         for slot, i in enumerate(slots):
             col, row = divmod(slot, rows)
             cell = Box(10 + col*w, 10 + row*h, w, h)
-            focused = i == self.focus
-            self.p.fillRect(cell, QColor(skin.focus if focused else skin.panel))
+            self.p.fillRect(cell, QColor(skin.panel))
             self.border(cell)
-            if focused:
-                self.border(cell.adjusted(3, 3, -3, -3), skin.accent, 3)
             if w > h * 1.2:
                 side = min(h - 36, w * .61)
                 art = Box(cell.x()+18, cell.center().y()-side/2, side, side)
@@ -341,7 +352,7 @@ class Display:
                 art = Box(cell.center().x()-side/2, cell.center().y()-(side+132)/2, side, side)
                 labels = Box(cell.x()+18, art.bottom()+10, w-36, 132)
             self.sleeve(i, art)
-            self.album_number(Box(labels.x(), labels.y(), labels.width(), 49), self.number(i), focused)
+            self.album_number(Box(labels.x(), labels.y(), labels.width(), 49), self.number(i))
             self.album_caption(self.albums[i], labels.adjusted(0, 52, 0, 0),
                                31 if labels.height() > 150 else 25, skin.text, skin.muted)
             self.hit(cell, lambda _, n=i: self.full(n))
@@ -361,7 +372,8 @@ class Display:
                   self.skin.text if self.skin is _CLASSIC else self.skin.accent, title=True)
         self.text(Box(20, y + size + 42, 590, 32), detail, 25, False, MID)
         self.hit(Box(10, 10, 610, bottom - 10), 'Back')
-        self.selection_display(Box(638, 18, 614, 43), 25)
+        self.text(Box(638, 18, 400, 43), 'Track listing', 25, True)
+        self.selection_display(Box(1044, 18, 208, 43), 25)
         self.line(638, 68, 1252, 68)
         capacity = int((bottom - 126) / 33)
         start, end, shift = self.track_scroll.rows(len(album.tracks), capacity, 33, self.row)
@@ -464,19 +476,19 @@ class Display:
 
     def selection_text(self):
         if self.mode == 'full':
-            return self.track_entry() or 'Choose track'
+            return self.track_entry()
         return 'Album ' + self.digits.ljust(self.width_album, '_')
 
-    def selection_display(self, rect, size):
-        typed = bool(self.track_entry())
-        self.text(rect, self.selection_text(), size, True, MID,
-                  self.skin.accent if typed else self.skin.text, mono=typed)
+    def selection_display(self, rect, size, color=None):
+        entry = self.track_entry()
+        if entry:
+            self.text(rect, entry, size, True, MID, color or self.skin.accent, mono=True)
 
-    def selection_prompt(self):
-        if len(self.digits) < self.width_album:
-            return 'Finish the album number'
-        if len(self.track_entry()) < self.width_track(self.focus):
-            return 'Enter the track number'
+    def ready_prompt(self):
+        if not self.albums:
+            return 'Choose a music folder in Options'
+        if self.mode != 'full' or len(self.track_entry()) < self.width_track(self.focus):
+            return 'Select album and track'
         if self.row == -1:
             return 'Start album'
         return self.albums[self.focus].tracks[self.row].title
@@ -538,18 +550,35 @@ class Display:
             title = APP_NAME.upper() + ('     •     DEMO' if self.demo else '')
             self.text(Box(494, y + 6, 765, 34), title, 29, True, LEFT,
                       skin.text if skin is _CLASSIC else skin.accent, title=True)
-            cabinet = bool(getattr(self, 'cabinet', None))
-            resume = 'the red key beside 0' if cabinet else self.shortcut('Pause')
-            prompt = (self.selection_prompt() if self.digits else
-                      f'Press {resume} to resume your queue' if self.queue else
-                      'Enter an album number' if self.albums
-                      else 'Choose your music folder in Options')
-            self.text(Box(494, y + 44, 765, 33), prompt, 27, True)
-            settings = f'{self.shortcut("Options")}   Music folders and keys'
-            self.text(Box(494, y + 82, 765, 30),
-                      f'{self.album_count}    •    {self.track_count}      {settings}', 21, False, LEFT, skin.muted)
-            self.hit(Box(484, y + 80, 785, 40), 'Options')
+            self.text(Box(494, y + 44, 765, 33), self.ready_prompt(), 27, True)
+            self.text(Box(494, y + 82, 765, 30), f'{self.album_count}    •    {self.track_count}',
+                      21, False, LEFT, skin.muted)
         self.album_controls(Box(494, y + 125, 728, 34))
+
+    def album_hint(self, bottom):
+        # Paint in the player so the keypad keeps focus and the next digit
+        # goes straight to the album picker. Leave the deck and keys visible.
+        p = self.p
+        height = 76
+        # Clear the lower album numbers on the shortest two-row layout.
+        offset = -22 if len(self.visible) >= 3 else 8
+        card = Box(280, (bottom-height)/2 + offset, 720, height)
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 64))
+        p.drawRoundedRect(card.adjusted(-4, -1, 4, 5), 16, 16)
+        p.setBrush(QColor('#152426'))
+        p.setPen(QPen(QColor('#678280'), 2))
+        p.drawRoundedRect(card, 12, 12)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor('#78e7cf'))
+        for n in range(10):
+            col, row = (n % 3, n // 3) if n < 9 else (1, 3)
+            p.drawRoundedRect(Box(card.x()+28+col*13, card.center().y()-22+row*12, 9, 8), 1.5, 1.5)
+        line = card.adjusted(89, 0, -18, 0)
+        self.text(line, self.ALBUM_HINT, 26, True, LEFT, '#fffaf0')
+        p.restore()
 
     def show_notice(self, rect, message):
         """Keep warnings and partially entered album numbers above the controls."""
@@ -568,7 +597,7 @@ class Display:
         return True
 
     def keycap(self, rect, key):
-        """Draw the square Select and Cancel keys without relying on a tick font."""
+        """Draw a square cabinet key without relying on a tick font."""
         tick = key == '✓'
         p = self.p
         p.setPen(QPen(QColor('#ff8a80' if tick else '#94a0a5'), 1))
@@ -591,22 +620,28 @@ class Display:
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         cancel = 'C' if self.cabinet else self.shortcut('Clear')
+        # Reserve the same width for both hints so the keys stay put.
+        digits = ('0', '9')
+        choice = 'Choose track' if self.mode == 'full' else 'Choose album'
         # Prefix, key face, caption, optional click action.
         groups = [
+            ('', digits, choice, None),
             ('', '✓', 'Select', 'Select'),
-            ('', cancel, 'Cancel', 'Clear'),
+            ('', cancel, 'Cancel / Return', 'Clear'),
             ('Hold', cancel, 'to skip', None),
-            ('', '', self.shortcut('Options') + '  Options', 'Options'),
         ]
         metrics = QFontMetricsF(font(18, True, False))
         parts = []
         for prefix, key, label, action in groups:
             before = metrics.horizontalAdvance(prefix) + 10 if prefix else 0
-            key_width = (26 if len(key) == 1 else metrics.horizontalAdvance(key) + 8) if key else 0
-            after = metrics.horizontalAdvance(label) + 4
+            if key == digits:
+                key_width = 26 + 18 + 26
+                after = max(metrics.horizontalAdvance(t) for t in ('Choose album', 'Choose track')) + 4
+            else:
+                key_width = 26 if len(key) == 1 else metrics.horizontalAdvance(key) + 8
+                after = metrics.horizontalAdvance(label) + 4
             parts.append((before, key_width, after))
-        extra = 86 if self.random_on else 0
-        content = extra + 140 + sum(a+b+c+(7 if b else 0) for a, b, c in parts)
+        content = 140 + sum(a+b+c+7 for a, b, c in parts)
         gap = min(42, max(14, (rect.width()-content) / len(groups)))
         width = content + len(groups)*gap
         # Longer remapped key names still have to fit beside the settings cog.
@@ -622,9 +657,6 @@ class Display:
 
         y = centre.y()
         x = centre.x() - width/2
-        if extra:
-            self.text(Box(x, y-15, extra-6, 30), 'Random', 17, True, MID, self.skin.accent)
-            x += extra
         for cx, side, action in [(x+14, -1, 'Previous page'), (x+126, 1, 'Next page')]:
             p.setPen(QPen(QColor('#ff8378'), 1))
             p.setBrush(QColor('#bb2929'))
@@ -643,9 +675,13 @@ class Display:
             if prefix:
                 self.text(Box(x, y-15, before-6, 30), prefix, 18, True, MID)
                 x += before
-            if key:
+            if key == digits:
+                self.keycap(Box(x, y-13, 26, 26), digits[0])
+                self.text(Box(x+26, y-15, 18, 30), '–', 18, True, MID)
+                self.keycap(Box(x+44, y-13, 26, 26), digits[1])
+            else:
                 self.keycap(Box(x, y-13, key_width, 26), key)
-                x += key_width+7
+            x += key_width+7
             self.text(Box(x, y-15, after, 30), label, 18, True, MID)
             x += after
             if action and (action != 'Select' or (self.mode in ('grid', 'full') and self.albums)):
@@ -654,7 +690,7 @@ class Display:
 
     def status_line(self):
         if self.message:
-            return self.message
+            return '' if self.message == self.ALBUM_HINT else self.message
         if self.worker:
             return 'Reading music…'
         if self.mode == 'grid' and self.digits:

@@ -59,7 +59,6 @@ class Audio(QObject):
         self._player.errorOccurred.connect(self._error)
         self._serial = 0
         self._active = False
-        self.cued = None
         self.levels = [0.0] * _BANDS
         self._frames = np.zeros((_SIZE, 1), dtype=np.float32)
 
@@ -73,12 +72,7 @@ class Audio(QObject):
 
     @property
     def paused(self) -> bool:
-        return self.cued is not None or self._player.playbackState() == QMediaPlayer.PlaybackState.PausedState
-
-    def cue(self, path: Path):
-        """Restore the current track without opening a decoder or starting playback."""
-        self.stop()
-        self.cued = path
+        return self._player.playbackState() == QMediaPlayer.PlaybackState.PausedState
 
     def play(self, path: Path):
         self.stop()
@@ -93,15 +87,12 @@ class Audio(QObject):
     def stop(self):
         self._serial += 1
         self._active = False
-        self.cued = None
         self._player.stop()
         self._player.setSource(QUrl())
         self._clear_meter()
 
     def pause_toggle(self):
-        if self.cued is not None:
-            self.play(self.cued)
-        elif self._active:
+        if self._active:
             if self.paused:
                 self._player.play()
             else:

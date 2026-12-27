@@ -38,7 +38,7 @@ class VolumeTests(unittest.TestCase):
         self.state = root / "settings.json"
         config, _ = defaults()
         config.update(roots=[str(root)], demo=False, usb=False, volume=45, fullscreen=False)
-        save(self.state, config, [])
+        save(self.state, config)
         self.open(45)
 
     def open(self, expected):

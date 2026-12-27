@@ -21,7 +21,7 @@ _VIRTUAL.update({112 + i: int(K.Key_F1) + i for i in range(12)})
 _KEYS = {
     20: ('Previous page', 37), 21: ('Next page', 39), 22: ('Up', 38), 23: ('Down', 40),
     24: ('Select', 13), 25: ('Backspace', 8), 26: ('Back', 27), 27: ('Pause', 80),
-    28: ('Random', 82), 29: ('Next track', 78), 30: ('Clear', 67),
+    29: ('Next track', 78), 30: ('Clear', 67),
     31: ('Find', 70), 32: ('Jump to artist', 74), 33: ('Track list', 76),
     36: ('Volume up', 33), 37: ('Volume down', 34), 40: ('Forward 5 seconds', 190),
     41: ('Back 5 seconds', 188), 42: ('About', 65), 44: ('Quit', 81),
@@ -52,7 +52,6 @@ def defaults(path=None):
                         yes('Display', 'StillUseAllTracks', fallback=True),
                   auto=yes('General', 'AutoAccept', fallback=False),
                   duplicates=yes('General', 'AllowDupes', fallback=False),
-                  restore=yes('General', 'RestoreQueue', fallback=True),
                   fullscreen=not yes('Display', 'Windowed', fallback=True))
     return config, bindings
 
@@ -81,14 +80,13 @@ def load(path):
                  isinstance(v, int) and 0 < v < K.Key_unknown and
                  not K.Key_0 <= v <= K.Key_9 and v != K.Key_F12}
     config['bindings'] = overrides if len(set((bindings | overrides).values())) == len(bindings) else {}
-    saved = data.get('pending')
-    pending = [p for p in saved if isinstance(p, str)] if config['restore'] and isinstance(saved, list) else []
-    return config, bindings, pending
+    return config, bindings
 
 
-def save(path, config, pending):
+def save(path, config):
+    """Only preferences survive a restart, even with a legacy settings file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(f'.{os.getpid()}.tmp')
-    temp.write_text(json.dumps(dict(config, pending=pending if config['restore'] else []),
-                               indent=2), encoding='utf-8')
+    preferences = {k: v for k, v in config.items() if k not in ('pending', 'restore')}
+    temp.write_text(json.dumps(preferences, indent=2), encoding='utf-8')
     temp.replace(path)
