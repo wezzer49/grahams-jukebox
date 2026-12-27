@@ -153,8 +153,8 @@ class AlbumBrowserTests(unittest.TestCase):
                 self.assertIn('01', labels)
                 self.assertNotIn('00', labels)
                 self.assertNotIn('Start album', labels)
-                # Only the cover and the single numbered track are clickable.
-                self.assertEqual(box._body_hits, 2)
+                # The cover still goes back. Songs have no mouse targets.
+                self.assertEqual(box._body_hits, 1)
                 QTest.keyClick(box, Qt.Key.Key_C)
                 QTest.keyClick(box, Qt.Key.Key_Slash)
                 QTest.keyClick(box, Qt.Key.Key_H)
@@ -169,6 +169,28 @@ class AlbumBrowserTests(unittest.TestCase):
                 self.assertIn('Queue empty' if theme == 'flipbook' else 'No songs waiting', self.paint())
                 QTest.keyClick(box, Qt.Key.Key_C)
                 self.assertEqual((box.mode, box.focus), ('grid', 2))
+
+    def test_track_highlight_requires_a_complete_number(self):
+        b = self.box
+        for theme in THEMES:
+            with self.subTest(theme=theme):
+                b.config['theme'] = theme
+                b.full(0)
+                b.motion.reset()
+
+                def first_row():
+                    # Stay inside the track row, clear of the entry and footer.
+                    return b.grab().toImage().copy(720, 95, 460, 12)
+
+                blank = first_row()
+                QTest.keyClick(b, Qt.Key.Key_Down)
+                self.assertEqual(first_row(), blank)
+                QTest.keyClick(b, Qt.Key.Key_0)
+                self.assertEqual(first_row(), blank)
+                QTest.keyClick(b, Qt.Key.Key_1)
+                self.assertNotEqual(first_row(), blank)
+                QTest.keyClick(b, Qt.Key.Key_C)
+                self.assertEqual(first_row(), blank)
 
     def test_footer_tick_shows_album_hint_and_cannot_remove_a_request(self):
         box = self.box
@@ -202,6 +224,10 @@ class AlbumBrowserTests(unittest.TestCase):
                 self.assertEqual((box.mode, box.digits, box.message), ('grid', '0', ''))
                 QTest.keyClicks(box, '02')
                 self.assertEqual((box.mode, box.focus, box.message), ('full', 1, ''))
+                box.grab()
+                QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=pos)
+                self.assertIn('track number', box.message)
+                self.assertEqual((box.mode, box.digits, box.current, box.queue), ('full', '002', None, []))
                 box.queue = [(2, 0)]
                 QTest.keyClick(box, Qt.Key.Key_L)
                 box.grab()

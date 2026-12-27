@@ -157,13 +157,16 @@ class SelectionTests(unittest.TestCase):
         QTest.keyClick(box, K.Key_C)
         self.assertEqual((box.mode, box.visible, box.focus), ("grid", [4], 4))
 
-    def test_mouse_open_album_and_choose_track(self):
+    def test_mouse_can_open_an_album_but_tracks_require_numbers(self):
         box = self.open_player()
         box.repaint()
         QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(1050, 280))
         self.assertEqual((box.mode, box.focus), ("full", 2))
         self.fields("003", "__")
         QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(745, 119))
+        self.assertIsNone(box.current)
+        self.digits("02")
+        self.select()
         self.assertEqual((box.mode, box.digits, box.row, box.current), ("full", "003", 1, (2, 1)))
         self.fields("003", "__")
         self.digits("03")
@@ -270,7 +273,7 @@ class SelectionTests(unittest.TestCase):
         QTest.keyClick(box, K.Key_C)
         self.assertEqual((box.mode, box.digits, box.queue), ("grid", "", [(0, 3), (0, 4), (0, 6)]))
 
-    def test_auto_confirm_and_row_selection_clear_only_the_track_field(self):
+    def test_auto_confirm_accepts_only_fresh_numbers(self):
         box = self.open_player()
         box.config["auto"] = True
         self.digits("00103")
@@ -279,8 +282,11 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual((box.current, box.queue, box.row), ((0, 2), [(0, 4)], 4))
         self.fields("001", "__")
         QTest.keyClick(box, K.Key_Down)
-        self.fields("001", "06")
+        self.fields("001", "__")
         self.select()
+        self.assertEqual((box.row, box.queue), (4, [(0, 4)]))
+        self.assertIn("track number", box.message)
+        self.digits("06")
         self.assertEqual((box.row, box.queue), (5, [(0, 4), (0, 5)]))
         self.fields("001", "__")
 
@@ -347,24 +353,45 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(box.focus, 8)
                 self.assertIn(box.focus, box.visible)
 
-    def test_arrow_highlight_and_typed_digits_stay_separate(self):
+    def test_number_hint_and_only_entered_track_can_play(self):
         box = self.open_player()
         self.digits("001")
         self.assertFalse(box.status_line())
         QTest.keyClick(box, K.Key_Down)
-        self.fields("001", "02")
-        self.assertEqual(box.digits, "001")
-        QTest.keyClick(box, K.Key_C)
-        self.assertEqual((box.mode, box.digits), ("grid", ""))
-        self.digits("001")
-        QTest.keyClick(box, K.Key_Down)
+        self.fields("001", "__")
+        self.select()
+        self.assertIn(box.TRACK_HINT, self.painted_text())
+        self.assertIsNone(box.current)
+        box.deadline = time.monotonic() - 1
+        box.tick()
+        self.assertNotIn(box.TRACK_HINT, self.painted_text())
+        self.select()
         self.digits("0")
+        self.assertFalse(box.message)
+        QTest.keyClick(box, K.Key_Down)
         self.fields("001", "0_")
         self.digits("7")
+        QTest.keyClick(box, K.Key_Up)
         self.fields("001", "07")
-        QTest.keyClick(box, K.Key_Escape)
-        self.assertEqual((box.mode, box.digits), ("grid", ""))
+        self.select()
+        self.assertEqual(box.current, (0, 6))
+        box.config["duplicates"] = True
+        self.select()
         self.assertFalse(box.queue)
+        self.assertIn("track number", box.message)
+        QTest.keyClick(box, K.Key_C)
+        self.assertEqual((box.mode, box.digits, box.message), ("grid", "", ""))
+
+    def test_learned_number_keys_take_priority_over_keyboard_arrows(self):
+        box = self.open_player()
+        mapping = dict(DEFAULTS, **{"0": int(K.Key_Up), "7": int(K.Key_Down)})
+        box.configure(dict(box.config, cabinet=mapping))
+        self.digits("001")
+        QTest.keyClick(box, K.Key_Up)
+        QTest.keyClick(box, K.Key_Down)
+        self.fields("001", "07")
+        self.select()
+        self.assertEqual(box.current, (0, 6))
 
     def test_two_digit_tracks_expand_only_for_albums_with_at_least_100_tracks(self):
         box = self.open_player([1] * 7 + [99, 100, 101])

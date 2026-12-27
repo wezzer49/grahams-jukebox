@@ -72,7 +72,6 @@ class Jukebox(Display, QWidget):
         self.current = None
         self.mode = 'grid'
         self.page = self.focus = self.row = 0
-        self.browsing_track = False
         self.digits = self.message = ''
         self.deadline = 0
         self.demo = False
@@ -209,7 +208,7 @@ class Jukebox(Display, QWidget):
             self.message = ''
             self.update()
         if self.mode == 'full' and self.track_scroll.limit:
-            if (self.browsing_track or len(self.digits) > self.width_album or
+            if (len(self.digits) > self.width_album or
                     not self.isVisible() or self.isMinimized() or QApplication.mouseButtons() or
                     QApplication.activeModalWidget() or QApplication.activePopupWidget()):
                 self.track_scroll.pause()
@@ -251,7 +250,6 @@ class Jukebox(Display, QWidget):
     def full(self, i):
         self.track_scroll = TrackScroll()
         self.invalid = ''
-        self.browsing_track = False
         self.mode, self.focus, self.digits, self.row = 'full', i, self.number(i), 0
         self.message = ''
         self.motion.slide(self)
@@ -262,7 +260,7 @@ class Jukebox(Display, QWidget):
         if self.mode == mode:
             self.grid()
             return
-        if self.message == self.ALBUM_HINT:
+        if self.message in (self.ALBUM_HINT, self.TRACK_HINT):
             self.message = ''
         self.mode, self.row, self.digits = mode, 0, ''
         self.update()
@@ -285,7 +283,7 @@ class Jukebox(Display, QWidget):
         self.motion.turn(self, old, direction, busy)
 
     def move(self, delta):
-        if not self.albums:
+        if not self.albums or self.mode == 'full':
             return
         if self.invalid:
             self.invalid = self.message = ''
@@ -294,17 +292,8 @@ class Jukebox(Display, QWidget):
             slots = self.visible
             self.focus = slots[(slots.index(self.focus) + delta) % len(slots)]
             self.motion.slide(self)
-        else:
-            if self.mode == 'full':
-                self.digits = self.number(self.focus)
-                self.browsing_track = True
-                self.track_scroll.pause(anchor=True)
-                size = len(self.albums[self.focus].tracks)
-            elif self.mode == 'queue':
-                size = len(self.queue)
-            else:
-                return
-            self.row = max(0, min(self.row + delta, size - 1))
+        elif self.mode == 'queue':
+            self.row = max(0, min(self.row + delta, len(self.queue) - 1))
         self.update()
 
     def digit(self, value):
@@ -317,7 +306,6 @@ class Jukebox(Display, QWidget):
         w = self.width_album
         if len(self.digits) >= w + self.width_track(self.focus):
             return
-        self.browsing_track = False
         self.digits += value
         if len(self.digits) == w:
             i = int(self.digits) - 1
@@ -328,15 +316,14 @@ class Jukebox(Display, QWidget):
                 return
             self.full(i)
         elif len(self.digits) > w:
-            suffix = self.digits[w:]
-            if len(suffix) == self.width_track(self.focus):
-                track = int(suffix)
-                if not 1 <= track <= len(self.albums[self.focus].tracks):
+            if len(self.track_entry()) == self.width_track(self.focus):
+                track = self.entered_track()
+                if track is None:
                     self.digits = self.number(self.focus)
                     self.invalid = 'Invalid Song'
                     self.notice(self.invalid)
                     return
-                self.row = track - 1
+                self.row = track  # Scroll anchor, never a fallback selection.
                 self.track_scroll.pause(anchor=True)
                 if self.config['auto']:
                     self.select()
@@ -374,24 +361,13 @@ class Jukebox(Display, QWidget):
         elif self.mode == 'grid':
             self.notice('Enter the complete album number')
         elif self.mode == 'full':
-            i = self.focus
-            suffix = self.digits[self.width_album:]
-            if suffix and len(suffix) < self.width_track(i):
-                self.notice('Finish entering the track number')
+            track = self.entered_track()
+            if track is None:
+                self.notice('Finish entering the track number' if self.track_entry() else self.TRACK_HINT)
                 return
-            self.choose((i, self.row))
-
-    def choose(self, song):
-        """Keep the album and highlight while accepting a fresh track number."""
-        i, j = song
-        if self.mode != 'full' or self.focus != i:
-            return
-        self.invalid = ''
-        self.row = j
-        self.track_scroll.pause(anchor=True)
-        self.digits = self.number(i)
-        self.browsing_track = False
-        self.add([song])
+            self.track_scroll.pause(anchor=True)
+            self.digits = self.number(self.focus)
+            self.add([(self.focus, track)])
 
     def add(self, songs):
         if not songs:
@@ -593,7 +569,7 @@ class Jukebox(Display, QWidget):
                     self.message = ''
                 self.grid()
         elif action == 'Pause':
-            if self.message == self.ALBUM_HINT:
+            if self.message in (self.ALBUM_HINT, self.TRACK_HINT):
                 self.message = ''
             if self.current:
                 self.audio.pause_toggle()
@@ -659,7 +635,6 @@ class Jukebox(Display, QWidget):
         self.notice('Song skipped', 2)
 
     def keyPressEvent(self, event):
-        self.track_scroll.pause()
         self.greeting.cancel()
         key = event.key()
         if self.mode == 'saver':
@@ -669,6 +644,10 @@ class Jukebox(Display, QWidget):
                                 | Qt.KeyboardModifier.MetaModifier):
             return super().keyPressEvent(event)
         target = self.panel_action(key)
+        # Honour learned cabinet digits even if the encoder sends an arrow key.
+        if self.mode == 'full' and not target and self.actions.get(key) in ('Up', 'Down'):
+            return
+        self.track_scroll.pause()
         if self.hold_clear.isActive():
             if event.isAutoRepeat() or normal(key) == self.clear_key:
                 return
@@ -747,7 +726,7 @@ class Jukebox(Display, QWidget):
         delta = 1 if event.angleDelta().y() < 0 else -1
         if self.mode == 'grid':
             self.turn(delta)
-        else:
+        elif self.mode == 'queue':
             self.move(3 * delta)
 
 

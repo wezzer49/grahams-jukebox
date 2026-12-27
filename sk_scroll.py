@@ -5,7 +5,7 @@ from time import monotonic
 
 
 class TrackScroll:
-    """Move pixels only. The player's highlighted row belongs to the user."""
+    """Move the viewport without selecting a track."""
 
     SPEED = 16.0  # Logical pixels per second, about two seconds per line.
     START = 2.0
@@ -34,7 +34,7 @@ class TrackScroll:
             self.anchor = True
         if self.anchor:
             self.anchor = False
-            # Keep clicked rows stationary unless the selection would be clipped.
+            # Keep a typed track in view without moving the list unnecessarily.
             if not self.offset <= selected*line <= self.offset + (capacity-1)*line:
                 self.offset = max(0, min(self.limit, (selected-capacity//2)*line))
             if self.offset == 0:

@@ -226,8 +226,10 @@ def spread(view, height, extension):
     label(p, Box(x+300, 17, w-300, 38), subtitle, 16, FAINT, align=RIGHT, mono=True, spacing=.7)
     p.fillRect(Box(x, 63, w, 2), QColor(INK))
 
+    entered = view.entered_track()
+
     def row(j, title, y, size):
-        selected, active = view.row == j, view.current == (i, j)
+        selected, active = entered == j, view.current == (i, j)
         color = WHITE if selected else '#b43814' if active else INK
         rect = Box(x, y, w, size)
         if selected:
@@ -238,8 +240,6 @@ def spread(view, height, extension):
         num = str(j+1).zfill(view.width_track(i))
         label(p, Box(x+15, y, 72, size), num, 18, LAMP if selected else FAINT, mono=True)
         label(p, Box(x+76, y, w-81, size), title, min(23, size-5), color, selected or active)
-        hit = rect.intersected(viewport)
-        view.hit(hit.translated(LEFT_EDGE, TOP), lambda _, s=(i, j): view.choose(s))
 
     p.save()
     p.setClipRect(viewport)

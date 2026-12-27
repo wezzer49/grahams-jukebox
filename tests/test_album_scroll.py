@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtCore import QEventLoop, QPoint, Qt, QTimer
+from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
+from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -274,11 +275,13 @@ class AlbumScrollTests(unittest.TestCase):
                 self.advance(5)
                 self.assertGreater(scroll.offset, 33)
                 self.assertEqual((b.focus, b.row, b.digits, b.current, b.queue), (0, 0, '001', None, []))
+                offset = scroll.offset
                 with patch.object(b, 'add') as add:
                     QTest.keyClick(b, K.Key_Return)
-                    add.assert_called_once_with([(0, 0)])
+                    add.assert_not_called()
+                self.assertIn('track number', b.message)
                 b.grab()
-                self.assertEqual(scroll.offset, 0)
+                self.assertEqual(scroll.offset, offset)
                 scroll = self.open_album(theme, 1)
                 self.advance(15)
                 self.assertEqual((scroll.limit, scroll.offset), (0, 0))
@@ -297,7 +300,7 @@ class AlbumScrollTests(unittest.TestCase):
         self.advance(.05)
         self.assertGreater(scroll.offset, 0.)
 
-    def test_moving_rows_match_clicks_through_last_track(self):
+    def test_clicks_on_scrolling_tracks_cannot_pick_a_song(self):
         b = self.box
         for theme in THEMES:
             with self.subTest(theme=theme):
@@ -308,17 +311,39 @@ class AlbumScrollTests(unittest.TestCase):
                 b.grab()
                 with patch.object(b, 'add') as add:
                     QTest.mouseClick(b, Qt.MouseButton.LeftButton, pos=QPoint(820, top+2*line))
-                    add.assert_called_once_with([(0, 3)])
-                self.assertEqual((b.mode, b.row, b.digits), ('full', 3, '001'))
-                b.grab()  # Apply the click before resuming the scroll.
-                scroll.offset = scroll.limit
-                b.grab()
-                with patch.object(b, 'add') as add:
+                    scroll.offset = scroll.limit
+                    b.grab()
                     QTest.mouseClick(b, Qt.MouseButton.LeftButton, pos=QPoint(820, top+capacity*line-5))
+                    add.assert_not_called()
+                    self.assertEqual((b.mode, b.row, b.digits), ('full', 0, '001'))
+                    QTest.keyClicks(b, str(count))
+                    QTest.keyClick(b, K.Key_Return)
                     add.assert_called_once_with([(0, count-1)])
                 b.grab()
                 self.assertEqual((b.mode, b.row, b.digits), ('full', count-1, '001'))
-                self.assertEqual(b._body_hits, capacity + 1)  # Rows and the album cover only.
+                self.assertEqual(b._body_hits, 1)  # Album cover only.
+
+    def test_arrows_and_wheel_cannot_select_or_change_a_typed_track(self):
+        b = self.box
+        self.open_album('flipbook')
+        pos = QPointF(830, 180)
+        for digit, digits in (('', '001'), ('1', '0011'), ('4', '00114')):
+            QTest.keyClicks(b, digit)
+            for key, delta in ((K.Key_Down, -120), (K.Key_Up, 120)):
+                QTest.keyClick(b, key)
+                self.assertEqual(b.digits, digits)
+                event = QWheelEvent(pos, b.mapToGlobal(pos), QPoint(), QPoint(0, delta),
+                                    Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                                    Qt.ScrollPhase.NoScrollPhase, False)
+                self.app.sendEvent(b, event)
+                self.assertEqual(b.digits, digits)
+                self.assertEqual(b.track_entry(), digits[3:])
+        with patch.object(b, 'add') as add:
+            QTest.keyClick(b, K.Key_Return)
+            add.assert_called_once_with([(0, 13)])
+            QTest.keyClick(b, K.Key_Return)
+            self.assertIn('track number', b.message)
+            add.assert_called_once_with([(0, 13)])
 
     def test_pointer_pauses_and_manual_input_anchors_the_list(self):
         b = self.box
@@ -331,13 +356,16 @@ class AlbumScrollTests(unittest.TestCase):
         self.assertEqual(scroll.offset, before)
         self.advance(5)
         self.assertGreater(scroll.offset, before)
+        offset = scroll.offset
         QTest.keyClick(b, K.Key_Down)
         b.grab()
         self.advance(10)
-        self.assertEqual((scroll.offset, b.row), (0, 1))
+        self.assertGreater(scroll.offset, offset)
+        self.assertEqual((b.row, b.digits), (0, '001'))
+        offset = scroll.offset
         QTest.keyClicks(b, '4')
         self.advance(10)
-        self.assertEqual((scroll.offset, b.digits), (0, '0014'))
+        self.assertEqual((scroll.offset, b.digits), (offset, '0014'))
         QTest.keyClick(b, K.Key_0)
         b.grab()
         self.advance(10)

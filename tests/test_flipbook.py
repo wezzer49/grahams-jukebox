@@ -193,7 +193,7 @@ class FlipbookTests(unittest.TestCase):
         self.settled()
         self.assertEqual(self.box.page, 2)
 
-    def test_click_below_short_track_list_does_not_start_playback(self):
+    def test_clicks_on_and_below_short_track_list_do_not_start_playback(self):
         box = self.box
         for n in range(3):
             copyfile(box.path((0, n)), self.music / f"{n+1:02} - Song {n}.mp3")
@@ -209,6 +209,10 @@ class FlipbookTests(unittest.TestCase):
         self.assertFalse(box.queue)
         self.assertEqual(box.mode, "full")
         self.click(900, 110)
+        self.assertIsNone(box.current)
+        self.assertEqual(box.digits, "001")
+        self.digits("01")
+        QTest.keyClick(box, K.Key_Enter, PAD)
         self.assertEqual(box.current, (0, 0))
         self.assertFalse(box.queue)
         self.assertEqual(box.mode, "full")
@@ -218,11 +222,12 @@ class FlipbookTests(unittest.TestCase):
         QTest.mouseClick(self.box, Qt.MouseButton.LeftButton, pos=QPoint(x, y))
         self.app.processEvents()
 
-    def test_album_track_click_up_next_and_return(self):
+    def test_numbered_track_up_next_and_return(self):
         b = self.box
         self.click(143, 175)
         self.assertEqual((b.mode, b.focus), ("full", 0))
-        self.click(900, 110)
+        self.digits("01")
+        QTest.keyClick(b, K.Key_Enter, PAD)
         self.assertEqual(b.current, (0, 0))
         b.add([(0, 1), (0, 2)])
         self.click(145, 42)  # The old prompt area has no hidden Back button.

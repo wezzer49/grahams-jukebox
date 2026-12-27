@@ -165,7 +165,13 @@ class JukeboxTests(unittest.TestCase):
         self.press("0")
         self.assertFalse(box.message)
         self.press("10", K.Key_Down, K.Key_Return)
+        self.assertEqual((box.mode, box.digits, box.current), ("full", "010", None))
+        self.assertIn("track number", box.message)
+        self.press("0", K.Key_Up, "2", K.Key_Down, K.Key_Return)
         self.assertEqual((box.mode, box.current), ("full", (9, 1)))
+        self.press(K.Key_Up, K.Key_Enter)
+        self.assertIn("track number", box.message)
+        self.assertEqual((box.current, box.queue), ((9, 1), []))
 
     def test_three_digit_album_with_track_width_based_on_track_count(self):
         box = self.box
@@ -281,6 +287,8 @@ class JukeboxTests(unittest.TestCase):
         self.assertEqual((box.mode, box.focus), ("full", 2))
         self.app.processEvents()
         QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(745, 119))
+        self.assertEqual((box.digits, box.current), ("003", None))
+        self.press("02", K.Key_Return)
         self.assertEqual(box.current, (2, 1))
         self.wait_for(lambda: box.audio.position > 150)
         self.assertEqual((box.mode, box.digits), ("full", "003"))
@@ -289,6 +297,8 @@ class JukeboxTests(unittest.TestCase):
         self.assertEqual((box.mode, box.focus, box.queue), ("full", 0, []))
         self.app.processEvents()
         QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(850, 89))
+        self.assertFalse(box.queue)
+        self.press("01", K.Key_Return)
         self.assertEqual(box.queue, [(0, 0)])
         self.press(K.Key_S)
         self.assertEqual(box.mode, "saver")

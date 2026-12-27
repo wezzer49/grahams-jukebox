@@ -38,7 +38,7 @@ In Flipbook, **Up Next** numbers the waiting songs in playback order. With ten w
 
 ## Browse long track lists
 
-Open an album and leave the controls idle for two seconds. A list that extends beyond the screen scrolls down, pauses at the end, then returns to the top. Short lists stay still. Use the arrows or type the track number to take control. The scrolling itself never picks a song.
+Open an album and leave the controls idle for two seconds. A list that extends beyond the screen scrolls down, pauses at the end, then returns to the top. Short lists stay still. Type the track number to pause the list. Only a complete number highlights a track. Pressing the tick with an empty field briefly shows a keypad hint. Up and Down, the mouse wheel and clicks on the list cannot pick a song.
 
 ## Pick another track from the same album
 

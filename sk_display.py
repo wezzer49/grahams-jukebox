@@ -117,6 +117,7 @@ class SettingsButton(QToolButton):
 
 class Display:
     ALBUM_HINT = 'Enter an album number using the number keys'
+    TRACK_HINT = 'Enter a track number using the number keys'
 
     @property
     def width_album(self):
@@ -216,8 +217,8 @@ class Display:
             self.footer(top + 10)
             if flip:
                 self.motion.travel(self, h, now)
-            if self.mode == 'grid' and self.message == self.ALBUM_HINT:
-                self.album_hint(top)
+            if self.message in (self.ALBUM_HINT, self.TRACK_HINT):
+                self.number_hint(top)
         finally:
             p.end()
             self.p = None
@@ -375,6 +376,7 @@ class Display:
         self.text(Box(638, 18, 400, 43), 'Track listing', 25, True)
         self.selection_display(Box(1044, 18, 208, 43), 25)
         self.line(638, 68, 1252, 68)
+        selected = self.entered_track()
         capacity = int((bottom - 126) / 33)
         start, end, shift = self.track_scroll.rows(len(album.tracks), capacity, 33, self.row)
         viewport = Box(638, 76, 614, capacity * 33)
@@ -384,8 +386,7 @@ class Display:
             track = album.tracks[j]
             rect = Box(638, 76 + 33 * (j - start) - shift, 614, 33)
             self.track_line(rect, str(j + 1).zfill(self.width_track(i)), track.title,
-                            self.row == j, self.current == (i, j), 65)
-            self.hit(rect.intersected(viewport), lambda _, s=(i, j): self.choose(s))
+                            selected == j, self.current == (i, j), 65)
         self.p.restore()
         if len(album.tracks) > capacity:
             self.text(Box(1092, bottom - 44, 153, 34), f'{start + 1}–{end} of {len(album.tracks)}',
@@ -457,11 +458,15 @@ class Display:
                 p.fillRect(Box(bx, y + 149 - height * 4.2, 3.8, 2.8), peak)
 
     def track_entry(self):
-        # Browsing the list with arrows or the wheel selects the highlighted
-        # row. Keep this separate from typed digits so a new number still works.
-        if self.mode == 'full' and self.browsing_track:
-            return str(self.row + 1).zfill(self.width_track(self.focus))
         return self.digits[self.width_album:]
+
+    def entered_track(self):
+        """Return the zero-based track only for a complete, valid keypad entry."""
+        entry = self.track_entry()
+        if self.mode != 'full' or len(entry) != self.width_track(self.focus):
+            return None
+        index = int(entry) - 1
+        return index if 0 <= index < len(self.albums[self.focus].tracks) else None
 
     def selection_text(self):
         if self.mode == 'full':
@@ -476,9 +481,10 @@ class Display:
     def ready_prompt(self):
         if not self.albums:
             return 'Choose a music folder in Options'
-        if self.mode != 'full' or len(self.track_entry()) < self.width_track(self.focus):
+        track = self.entered_track()
+        if track is None:
             return 'Select album and track'
-        return self.albums[self.focus].tracks[self.row].title
+        return self.albums[self.focus].tracks[track].title
 
     def footer(self, y):
         skin = self.skin
@@ -538,9 +544,9 @@ class Display:
                       21, False, LEFT, skin.muted)
         self.album_controls(Box(494, y + 125, 728, 34))
 
-    def album_hint(self, bottom):
+    def number_hint(self, bottom):
         # Paint in the player so the keypad keeps focus and the next digit
-        # goes straight to the album picker. Leave the deck and keys visible.
+        # goes straight to the number field. Leave the deck and keys visible.
         p = self.p
         height = 76
         # Clear the lower album numbers on the shortest two-row layout.
@@ -560,7 +566,7 @@ class Display:
             col, row = (n % 3, n // 3) if n < 9 else (1, 3)
             p.drawRoundedRect(Box(card.x()+28+col*13, card.center().y()-22+row*12, 9, 8), 1.5, 1.5)
         line = card.adjusted(89, 0, -18, 0)
-        self.text(line, self.ALBUM_HINT, 26, True, LEFT, '#fffaf0')
+        self.text(line, self.message, 26, True, LEFT, '#fffaf0')
         p.restore()
 
     def show_notice(self, rect, message):
@@ -673,7 +679,7 @@ class Display:
 
     def status_line(self):
         if self.message:
-            return '' if self.message == self.ALBUM_HINT else self.message
+            return '' if self.message in (self.ALBUM_HINT, self.TRACK_HINT) else self.message
         if self.worker:
             return 'Reading music…'
         if self.mode == 'grid' and self.digits:
