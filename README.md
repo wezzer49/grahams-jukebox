@@ -44,7 +44,7 @@ Open an album and leave the controls idle for two seconds. A list that extends b
 
 Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Each tap of **C** erases one typed digit. With **14** entered, tap C once to leave **1**, again for a blank track field, and once more to return to the page showing that album. Hold **C** for two seconds to skip the current song. A hold leaves any digits you are typing in place.
 
-**Added to queue** shows the latest song code while it waits. To remove a song, open the queue with **L**, highlight the song and press **Enter**.
+In Flipbook, use the two round arrow buttons in the footer to turn pages. The square red tick means **Select**. Use the dark **C** key to cancel or hold it to skip the current song. To remove a song, open the queue with **L**, highlight the song and press **Enter**.
 
 ## Import albums from a USB drive
 

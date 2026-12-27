@@ -157,7 +157,7 @@ class SelectionTests(unittest.TestCase):
                 box.preview_theme(theme)
                 self.digits("107")
                 self.fields("1", "07")
-                x = 460 if theme == "flipbook" else 723
+                x = 130 if theme == "flipbook" else 723
                 QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(x, 40))
                 self.assertEqual((box.mode, box.digits), ("grid", ""))
                 self.assertIsNone(box.current)
@@ -231,7 +231,11 @@ class SelectionTests(unittest.TestCase):
                     import sk_flipbook
                     with patch.object(sk_flipbook, 'label', wraps=sk_flipbook.label) as label:
                         box.grab()
-                    self.assertIn('PAGE  02 / 02', [call.args[2] for call in label.call_args_list])
+                    from sk_brand import APP_NAME
+                    headings = [str(call.args[2]) for call in label.call_args_list]
+                    self.assertFalse(any(t.startswith('PAGE  ') for t in headings))
+                    self.assertNotIn(APP_NAME.upper(), headings)
+                    self.assertNotIn('Albums', headings)
                 QTest.keyClick(box, K.Key_F2)
                 self.assertEqual(box.mode, "grid")
                 self.digits("5")

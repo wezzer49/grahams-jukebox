@@ -76,9 +76,9 @@ class AlbumBrowserTests(unittest.TestCase):
                     box.grid()
                     labels = self.paint()
                     self.assertNotIn('Hidden song', labels)
-                    # Exclude the navigation bar above the book and the deck below.
-                    cells = [rect for rect, _ in box.regions[:box._body_hits] if rect.y() >= 80
-                             or theme != 'flipbook']
+                    cells = [rect for rect, _ in box.regions[:box._body_hits]]
+                    if theme == 'flipbook':
+                        self.assertLess(min(r.top() for r in cells), 30)
                     self.assertEqual(len(cells), count)
                     for i, rect in enumerate(cells):
                         self.assertIn(box.number(i), labels)
@@ -125,11 +125,44 @@ class AlbumBrowserTests(unittest.TestCase):
                 self.assertNotIn('Singles', ' '.join(map(str, labels)))
                 self.assertNotIn('Queue', labels)
                 self.assertNotIn('Find', labels)
-                self.assertIn('C  Cancel', labels)
-                self.assertIn('Hold C to skip', labels)
-                self.assertIn('O  Options', labels)
                 QTest.keyClick(box, Qt.Key.Key_Asterisk)
                 self.assertEqual(box.mode, 'queue')
                 self.assertIn('Queue empty' if theme == 'flipbook' else 'No songs waiting', self.paint())
                 QTest.keyClick(box, Qt.Key.Key_C)
                 self.assertEqual((box.mode, box.focus), ('grid', 2))
+
+    def test_cabinet_footer_tick_opens_album_and_cannot_remove_a_request(self):
+        box = self.box
+        for theme in THEMES:
+            with self.subTest(theme=theme):
+                box.config['theme'] = theme
+                box.focus = 1
+                box.grid()
+                with patch.object(box, 'keycap', wraps=box.keycap) as caps:
+                    labels = self.paint()
+                self.assertEqual([c.args[1] for c in caps.call_args_list], ['✓', 'C', 'C'])
+                self.assertIn('C', labels)
+                tick, cancel, skip = [c.args[0] for c in caps.call_args_list]
+                for key in (tick, cancel, skip):
+                    self.assertEqual(key.width(), key.height())
+                row = [labels['Albums'], tick, labels['Select'], cancel, labels['Cancel'],
+                       labels['Hold'], skip, labels['to skip'], labels['O  Options']]
+                for left, right in zip(row, row[1:]):
+                    self.assertLessEqual(left.right(), right.left())
+                self.assertLessEqual(row[-1].right(), 1280)
+                pos = tick.center().toPoint()
+                QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=pos)
+                self.assertEqual((box.mode, box.focus, box.current), ('full', 1, None))
+                box.queue = [(2, 0)]
+                QTest.keyClick(box, Qt.Key.Key_L)
+                box.grab()
+                QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=pos)
+                self.assertEqual((box.mode, box.queue), ('queue', [(2, 0)]))
+                box.queue.clear()
+
+    def test_footer_uses_remapped_cancel_key_for_both_hints(self):
+        box = self.box
+        box.configure(dict(box.config, bindings={'Clear': int(Qt.Key.Key_X)}))
+        with patch.object(box, 'keycap', wraps=box.keycap) as caps:
+            self.paint()
+        self.assertEqual([c.args[1] for c in caps.call_args_list], ['✓', 'X', 'X'])

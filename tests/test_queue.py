@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 import time
 import unittest
 import wave
+from unittest.mock import patch
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
@@ -265,22 +266,27 @@ class QueueTests(unittest.TestCase):
         QTest.keyClick(b, CLEAR)
         self.assertEqual(b.digits, "02")
 
-    def test_added_confirmation_follows_latest_waiting_code(self):
+    def test_waiting_requests_leave_footer_clear_in_all_themes(self):
+        import sk_flipbook
+        from sk_config import THEMES
+
         b = self.box
-        self.request("0101")
-        self.assertFalse(b.queue_confirmation)
-        self.request("0201")
-        b.deadline = 0
-        b.tick()
-        self.assertEqual(b.queue_confirmation, "Added to queue  ·  0201")
-        self.request("0302")
+        self.request("0101", "0201", "0302")
         QTest.keyClick(b, CLEAR)
-        self.assertEqual(b.queue_confirmation, "Added to queue  ·  0302")
+        for theme in THEMES:
+            with self.subTest(theme=theme):
+                b.config["theme"] = theme
+                with patch.object(b, "text", wraps=b.text) as draw, \
+                        patch.object(sk_flipbook, "label", wraps=sk_flipbook.label) as label:
+                    b.grab()
+                captions = [c.args[1] for c in draw.call_args_list]
+                captions.extend(c.args[2] for c in label.call_args_list)
+                self.assertFalse(any("Added to queue" in str(v) for v in captions))
+                self.assertEqual(captions.count("Albums"), 1)
+                self.assertIn("Select", captions)
+                self.assertEqual(b.queue, [(1, 0), (2, 1)])
         b.audio.finished.emit()
-        self.assertEqual(b.queue_confirmation, "Added to queue  ·  0302")
-        b.audio.finished.emit()
-        self.assertFalse(b.queue_confirmation)
-        self.request("0401")
+        self.assertEqual((b.current, b.queue), ((1, 0), [(2, 1)]))
         QTest.keyClick(b, K.Key_L)
         QTest.keyClick(b, K.Key_Return)
-        self.assertFalse(b.queue_confirmation)
+        self.assertFalse(b.queue)

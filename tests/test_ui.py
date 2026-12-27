@@ -70,7 +70,7 @@ class JukeboxTests(unittest.TestCase):
                 QTest.keyClick(self.box, key)
         self.app.processEvents()
 
-    def test_title_in_the_player_and_flipbook_header(self):
+    def test_window_keeps_its_title_and_flipbook_has_no_header(self):
         from unittest.mock import patch
         import sk_flipbook
         box = self.box
@@ -81,11 +81,10 @@ class JukeboxTests(unittest.TestCase):
                 box.full(0)
             with patch.object(sk_flipbook, 'label', wraps=sk_flipbook.label) as draw:
                 box.grab()
-            name, = [c for c in draw.call_args_list if c.args[2] == APP_NAME.upper()]
-            _, rect, title, size = name.args[:4]
-            f = sk_flipbook._font(size, True, False, name.kwargs['italic'], name.kwargs['spacing'])
-            self.assertLessEqual(sk_flipbook.QFontMetricsF(f).horizontalAdvance(title), rect.width())
-            self.assertLess(rect.right(), 350)  # left edge of Back to albums
+            titles = [str(c.args[2]) for c in draw.call_args_list]
+            self.assertNotIn(APP_NAME.upper(), titles)
+            self.assertFalse(any(t.startswith("PAGE  ") for t in titles))
+            self.assertEqual('‹  Back to albums' in titles, album_open)
 
     def test_keypad_enter_and_real_mp3_playback(self):
         box = self.box

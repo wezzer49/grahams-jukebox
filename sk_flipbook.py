@@ -5,9 +5,8 @@ from functools import lru_cache
 
 from PySide6.QtCore import QPointF, QRectF as Box, Qt, QTimer
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath,
-                           QPen, QPixmap, QPolygonF)
+                           QPen, QPixmap)
 
-from sk_brand import APP_NAME
 from sk_disc import draw_disc
 from sk_display import LEFT, MID, RIGHT, clock_text
 from sk_library import next_on_album
@@ -21,7 +20,7 @@ LAMP = '#ff7845'
 WHITE = '#fff9e9'
 GREY = '#abbdb9'
 MINT = '#71e2cb'
-TOP, LEFT_EDGE, WIDTH = 86, 28, 1224
+TOP, LEFT_EDGE, WIDTH = 20, 28, 1224
 SPINE = WIDTH / 2
 UP_NEXT_ROWS = 3
 UP_NEXT_SECONDS = 5.
@@ -75,8 +74,9 @@ def slot_box(view, height, slot):
 def art_box(view, height, slot=None):
     """Shared coordinates for the printed case and the moving CD."""
     if slot is None:
-        size = min(404, height-142)
-        return Box(48 + (404-size)*.66, (height-size-98)/2, size, size)
+        # Leave room on the paper for the selection fields above the sleeve.
+        size = min(404, height-196)
+        return Box(48 + (404-size)*.66, 74 + (height-size-184)/2, size, size)
     cell = slot_box(view, height, slot)
     if cell.width() == WIDTH:
         size = min(404, height-56)
@@ -203,6 +203,10 @@ def spread(view, height, extension):
     p = view.p
     i = view.focus
     album = view.albums[i]
+    label(p, Box(26, 14, 170, 46), '‹  Back to albums', 19, INK)
+    readout = Box(200, 14, 368, 46)
+    panel(p, readout, INK, 5)
+    view.selection_display(readout.adjusted(9, 0, -9, 0), 24)
     box = art_box(view, height)
     case(view, i, box, extension, -115*(1-extension))
     y = box.bottom()+26
@@ -278,8 +282,12 @@ def queue_pages(view, height):
                 label(p, Box(x, (height+s)/2-20, w, 38), heading, 26, INK, align=MID)
                 label(p, Box(x, (height+s)/2+18, w, 30), detail, 20, FAINT, False, MID)
             break
-        label(p, Box(x, 12, 290, 40), 'Play queue', 26, INK)
-        label(p, Box(x+290, 12, w-290, 40), f'{begin+1}–{end} OF {len(items)}', 16, FAINT, align=RIGHT, mono=True)
+        label(p, Box(x, 12, 152, 40), 'Play queue', 26, INK)
+        if column == 0:
+            back = Box(x+160, 12, 166, 40)
+            label(p, back, '‹  Back to albums', 19, INK, align=MID)
+            view.hit(back.translated(LEFT_EDGE, TOP), 'Back')
+        label(p, Box(x+326, 12, w-326, 40), f'{begin+1}–{end} OF {len(items)}', 16, FAINT, align=RIGHT, mono=True)
         p.fillRect(Box(x, 54, w, 2), QColor(INK))
         for n in range(begin, end):
             i, j = items[n]
@@ -337,56 +345,13 @@ def snapshot(view, height, extension):
     return result
 
 
-def brand(view, h):
-    p = view.p
-    p.fillRect(Box(0, 0, 1280, h-182), gradient(0, 0, 0, h-182, (0, '#243438'),
-               (.12, '#18292c'), (.9, '#182528'), (1, '#0f1a1d')))
-    # Three record sleeves make the crest of the player.
-    for n, color in enumerate(('#ffcc67', '#ff8844', FIRE)):
-        x = 26+n*14
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(color))
-        p.drawPolygon(QPolygonF([QPointF(x+13, 23), QPointF(x+24, 23),
-                                 QPointF(x+11, 58), QPointF(x, 58)]))
-    label(p, Box(85, 8, 260, 64), APP_NAME.upper(), 26, WHITE, italic=True, spacing=-1.35)
-    if view.mode == 'full':
-        back = Box(350, 18, 226, 46)
-        panel(p, back, '#283d40', 7, '#607174')
-        label(p, back, '‹  Back to albums', 22, WHITE, align=MID)
-        view.hit(back, 'Back')
-        readout = Box(614, 14, 495, 54)
-        panel(p, readout, '#101e21', 7, '#43585a')
-        view.selection_display(readout.adjusted(14, 0, -14, 0), 30)
-    else:
-        if view.mode == 'queue':
-            back = Box(527, 18, 226, 46)
-            panel(p, back, '#283d40', 7, '#607174')
-            label(p, back, '‹  Back to albums', 22, WHITE, align=MID)
-            view.hit(back, 'Back')
-            length = len(view.queue)
-            page, total = view.row//view.list_rows+1, max(1, math.ceil(length/view.list_rows))
-        else:
-            label(p, Box(510, 10, 260, 60), 'Albums', 24, WHITE, align=MID)
-            size = view.config['page_size']
-            page, total = view.page//size+1, max(1, math.ceil(len(view.albums)/size))
-        label(p, Box(825, 10, 290, 61), f'PAGE  {page:02} / {total:02}', 19, WHITE, align=RIGHT, mono=True, spacing=.5)
-    for x, side, action in [(1134, -1, 'Previous page'), (1198, 1, 'Next page')]:
-        rect = Box(x, 18, 54, 46)
-        panel(p, rect.translated(0, 3), '#0a1113', 7)
-        panel(p, rect, gradient(0, 18, 0, 64, (0, '#3c5053'), (1, '#24363a')), 7, '#607174')
-        p.setPen(QPen(QColor(WHITE), 3.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        for offset in (-5, 5):
-            for d in (-1, 1):
-                p.drawLine(QPointF(x+27+offset+side*3, 41), QPointF(x+27+offset-side*4, 41+8*d))
-        view.hit(rect, action)
-
-
 def body(view, h, motion=None):
     p = view.p
     height = slot_height(h)
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    brand(view, h)
+    p.fillRect(Box(0, 0, 1280, h-182), gradient(0, 0, 0, h-182, (0, '#243438'),
+               (.12, '#18292c'), (.9, '#182528'), (1, '#0f1a1d')))
     book = Box(LEFT_EDGE, TOP, WIDTH, height)
     shadow(p, book.adjusted(-4, 0, 4, 8), 11)
     for n in range(4, 0, -1):
@@ -541,10 +506,6 @@ def deck(view, h, status, motion=None):
         status = (f'↑  ↓   Browse        {view.shortcut("Select")}   Remove highlighted song'
                   f'        {view.shortcut("Back")}   Albums')
     status_box = Box(60, y+145, 1160, 36)
-    if view.queue_confirmation:
-        panel(p, Box(26, y+149, 238, 28), '#183d39', 6, '#37736b')
-        label(p, Box(31, y+149, 228, 28), view.queue_confirmation, 17, MINT, align=MID)
-        status_box.setLeft(276)
     if status:
         label(p, status_box, status, 18, WHITE if view.digits or view.message else GREY, False, MID)
     else:

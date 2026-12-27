@@ -218,23 +218,25 @@ class FlipbookTests(unittest.TestCase):
         b = self.box
         self.click(143, 175)
         self.assertEqual((b.mode, b.focus), ("full", 0))
-        self.click(900, 175)
+        self.click(900, 110)
         self.assertEqual(b.current, (0, 0))
         b.add([(0, 1), (0, 2)])
-        self.click(430, 42)  # Back to albums
-        self.assertEqual(b.mode, "grid")
-        self.click(660, 40)
+        self.click(145, 42)  # Back to albums on the left page
         self.assertEqual(b.mode, "grid")
         self.click(1110, 922)  # Up Next
         self.assertEqual(b.mode, "queue")
-        self.click(160, 238)
+        self.click(160, 187)
         self.assertEqual(b.row, 1)
         QTest.keyClick(b, K.Key_Return)
         self.assertEqual(b.queue, [(0, 1)])
         self.app.processEvents()
-        self.click(640, 42)
+        self.click(298, 52)
         self.assertEqual(b.mode, "grid")
-        self.click(1228, 41)
+        # The only mouse arrows are now in the footer.
+        arrows = [rect for rect, _ in b.regions[b._body_hits:]
+                  if rect.width() == 34 and rect.height() == 32]
+        self.assertEqual(len(arrows), 2)
+        self.click(round(arrows[1].center().x()), round(arrows[1].center().y()))
         self.assertIsNotNone(b.motion.old)
 
     def test_enable_then_change_during_turn(self):

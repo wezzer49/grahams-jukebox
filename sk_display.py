@@ -506,12 +506,6 @@ class Display:
     def start_album_label(self):
         return f'Start album (up to {self.config["queue_limit"]} waiting)'
 
-    @property
-    def queue_confirmation(self):
-        if self.queue and self.queue[-1] == getattr(self, 'last_queued', None):
-            return 'Added to queue  ·  ' + self.code(self.queue[-1])
-        return ''
-
     def footer(self, y):
         skin = self.skin
         if skin is _FLIPBOOK:
@@ -528,16 +522,13 @@ class Display:
                   skin is not _CLASSIC, MID, skin.accent, skin is _CLASSIC, title=True)
         self.hit(Box(10, y, 280, 162), 'Track list')
         codes = [self.code(song) for song in self.queue]
-        # Keep the final line clear for the confirmation, even with ten requests.
-        rows = 3 if self.queue_confirmation else 4
+        rows = 4
         width = max(map(len, codes), default=4) + 1
         cols = max(21 // width, math.ceil(len(codes) / rows), 1)
         size = min(19, 410 // (cols * width - 1))
         for r in range(rows):
             chunk = codes[r * cols:(r + 1) * cols]
             self.text(Box(21, y + 61 + r * 23, 258, 22), ' '.join(chunk), size, False, LEFT, skin.accent, True)
-        if self.queue_confirmation:
-            self.text(Box(16, y + 126, 268, 28), self.queue_confirmation, 19, True, MID, skin.selected)
         self.border(Box(310, y, 960, 162))
         self.line(483, y, 483, y + 162)
         self.line(483, y + 122, 1270, y + 122)
@@ -585,17 +576,64 @@ class Display:
         else:
             self.album_controls(rect)
 
+    def keycap(self, rect, key):
+        """Draw the square Select and Cancel keys without relying on a tick font."""
+        tick = key == '✓'
+        p = self.p
+        p.setPen(QPen(QColor('#ff8a80' if tick else '#94a0a5'), 1))
+        p.setBrush(QColor('#be252b' if tick else '#151c22'))
+        p.drawRoundedRect(rect, 3, 3)
+        if tick:
+            x, y = rect.center().x(), rect.center().y()
+            path = QPainterPath(QPointF(x-6.5, y))
+            path.lineTo(x-2, y+4.5)
+            path.lineTo(x+7, y-5)
+            p.setPen(QPen(QColor('#ffffff'), 3, Qt.PenStyle.SolidLine,
+                          Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            p.drawPath(path)
+        else:
+            self.text(rect, key, 17, True, MID, '#ffffff')
+
     def album_controls(self, rect):
-        """Mirror the red double-arrow buttons on the front panel."""
+        """Match the round paging buttons and square keys on the cabinet."""
         p = self.p
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         cancel = 'C' if self.cabinet else self.shortcut('Clear')
-        labels = [f'{cancel}  Cancel', f'Hold {cancel} to skip', self.shortcut('Options') + '  Options']
+        # Prefix, key face, caption, optional click action.
+        groups = [
+            ('', '✓', 'Select', 'Select'),
+            ('', cancel, 'Cancel', 'Clear'),
+            ('Hold', cancel, 'to skip', None),
+            ('', '', self.shortcut('Options') + '  Options', 'Options'),
+        ]
         metrics = QFontMetricsF(font(18, True, False))
-        widths = [metrics.horizontalAdvance(label) + 4 for label in labels]
-        x = rect.center().x() - (140 + sum(widths) + 40 * len(labels)) / 2
-        y = rect.center().y()
+        parts = []
+        for prefix, key, label, action in groups:
+            before = metrics.horizontalAdvance(prefix) + 10 if prefix else 0
+            key_width = (26 if len(key) == 1 else metrics.horizontalAdvance(key) + 8) if key else 0
+            after = metrics.horizontalAdvance(label) + 4
+            parts.append((before, key_width, after))
+        extra = 86 if self.random_on else 0
+        content = extra + 140 + sum(a+b+c+(7 if b else 0) for a, b, c in parts)
+        gap = min(42, max(14, (rect.width()-content) / len(groups)))
+        width = content + len(groups)*gap
+        # Longer remapped key names still have to fit beside the settings cog.
+        scale = min(1., rect.width()/width)
+        centre = rect.center()
+        p.translate(centre)
+        p.scale(scale, scale)
+        p.translate(-centre)
+
+        def target(left, right, action):
+            start = centre.x() + (left - centre.x()) * scale
+            self.hit(Box(start, centre.y()-16, (right-left)*scale, 32), action)
+
+        y = centre.y()
+        x = centre.x() - width/2
+        if extra:
+            self.text(Box(x, y-15, extra-6, 30), 'Random', 17, True, MID, self.skin.accent)
+            x += extra
         for cx, side, action in [(x+14, -1, 'Previous page'), (x+126, 1, 'Next page')]:
             p.setPen(QPen(QColor('#ff8378'), 1))
             p.setBrush(QColor('#bb2929'))
@@ -604,17 +642,23 @@ class Display:
             for dx in (-3, 3):
                 for dy in (-4, 4):
                     p.drawLine(QPointF(cx+dx-2*side, y+dy), QPointF(cx+dx+2*side, y))
-            self.hit(Box(cx-17, y-16, 34, 32), action)
+            target(cx-17, cx+17, action)
         self.text(Box(x+31, y-15, 78, 30), 'Albums', 18, True, MID)
-        if self.random_on:
-            self.text(Box(x-104, y-15, 94, 30), 'Random', 17, True, MID, self.skin.accent)
         x += 140
-        for label, width in zip(labels, widths):
-            p.fillRect(Box(x+20, y-9, 1, 18), QColor(self.skin.rule))
-            area = Box(x+40, y-15, width, 30)
-            self.text(area, label, 18, True, MID)
-            x += 40 + width
-        self.hit(area, 'Options')
+        for (prefix, key, label, action), (before, key_width, after) in zip(groups, parts):
+            p.fillRect(Box(x+gap/2, y-9, 1, 18), QColor(self.skin.rule))
+            x += gap
+            start = x
+            if prefix:
+                self.text(Box(x, y-15, before-6, 30), prefix, 18, True, MID)
+                x += before
+            if key:
+                self.keycap(Box(x, y-13, key_width, 26), key)
+                x += key_width+7
+            self.text(Box(x, y-15, after, 30), label, 18, True, MID)
+            x += after
+            if action and (action != 'Select' or (self.mode == 'grid' and self.albums)):
+                target(start, x, action)
         p.restore()
 
     def status_line(self):

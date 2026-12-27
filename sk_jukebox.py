@@ -161,7 +161,6 @@ class Jukebox(Display, QWidget):
             self.current = restored.pop(0)
             self.audio.cue(Path(self.path(self.current)))
         self.queue = restored[:MAX_QUEUE_LIMIT]
-        self.last_queued = None
         if now and self.current is None:
             self.audio.stop()
         self.bad.clear()
@@ -449,13 +448,12 @@ class Jukebox(Display, QWidget):
             return
         added = accepted[:space]
         waiting = self.current is not None or bool(self.queue) or len(added) > 1
-        self.last_queued = added[-1] if waiting else None
         if len(accepted) > space:
             self.notice(f'Added {space} · Queue full ({limit} waiting)')
         elif len(added) > 1:
             self.notice(f'{len(added)} tracks selected')
         elif waiting:
-            self.message = ''  # The queue panel keeps its own confirmation visible.
+            self.message = ''
         else:
             self.notice('Selected  ' + self.describe(added[0]))
         self.queue.extend(added)
@@ -631,6 +629,9 @@ class Jukebox(Display, QWidget):
             if self.mode == 'grid' and not self.digits:
                 self.showMinimized()
             else:
+                # Restore the footer arrows immediately when leaving the queue.
+                if self.mode == 'queue':
+                    self.message = ''
                 self.grid()
         elif action == 'Pause':
             if self.current:

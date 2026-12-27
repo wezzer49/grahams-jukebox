@@ -11,7 +11,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from sk_config import THEMES, defaults, save
-from sk_flipbook import label, title_offset
+from sk_flipbook import TOP, label, title_offset
 from sk_jukebox import Jukebox
 from sk_scroll import TrackScroll
 
@@ -247,7 +247,7 @@ class AlbumScrollTests(unittest.TestCase):
             with self.subTest(theme=theme):
                 scroll = self.open_album(theme)
                 count, capacity, line = scroll.layout
-                top = 158 if theme == 'flipbook' else 76
+                top = TOP + 72 if theme == 'flipbook' else 76
                 scroll.offset = 1.5 * line
                 b.grab()
                 with patch.object(b, 'add') as add:
