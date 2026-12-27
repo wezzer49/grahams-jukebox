@@ -7,7 +7,7 @@ from PySide6.QtGui import QIcon, QKeySequence
 from sk_brand import APP_NAME
 from sk_config import BASE, DEFAULT_QUEUE_LIMIT, MAX_QUEUE_LIMIT
 from sk_import_ui import AlbumImport
-from sk_themes import FlipbookPreview, THEMES, preview
+from sk_themes import FlipbookPreview, PAGE_THEMES, THEMES, preview
 from sk_sound import SoundPanel
 from sk_wifi import WifiPanel
 from PySide6.QtWidgets import (
@@ -245,6 +245,8 @@ class Options(QDialog):
             self.step.addItem(str(count), count)
         self.step.setCurrentIndex(0 if self.config.get("page_size") == 2 else 1)
         row.addWidget(self.step)
+        self.pub_size = QLabel("4  ·  Original Pub")
+        row.addWidget(self.pub_size)
         row.addStretch()
         row.addWidget(_button("Choose theme…", lambda: self.tabs.setCurrentIndex(self.themes_tab)))
         page.addLayout(row)
@@ -279,6 +281,11 @@ class Options(QDialog):
         page.addLayout(heading)
         choices = QGridLayout()
         choices.setSpacing(6 if self.compact else 12)
+        # Three classic styles above two wider animated spreads.
+        for column in range(6):
+            choices.setColumnStretch(column, 1)
+        choices.setRowStretch(0, 4)
+        choices.setRowStretch(1, 5)
         self.theme_group = QButtonGroup(self)
         self.theme_buttons = {}
         self.theme_icons = {}
@@ -295,14 +302,16 @@ class Options(QDialog):
             button.setCheckable(True)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
-            button.setMinimumSize(142, 106)
+            button.setMinimumSize(142, 96 if self.compact else 106)
             button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             button.clicked.connect(lambda _, k=key: self._choose_theme(k))
             self.theme_group.addButton(button)
             self.theme_buttons[key] = button
-            choices.addWidget(button, *divmod(index, 2))
+            row, column = divmod(index, 3)
+            span = 3 if row else 2
+            choices.addWidget(button, row, column * span, 1, span)
         page.addLayout(choices, 1)
-        self._check(page, "page_sound", "Flipbook page-turn sound", True)
+        self._check(page, "page_sound", "Page-turn sound for Flipbook and Original Pub", True)
         self.checks["page_sound"].setEnabled(Path(__file__).with_name("page-turn.wav").is_file())
         self.checks["page_sound"].toggled.connect(self._sound_changed)
         self._choose_theme(self.saved_theme, initial=True)
@@ -321,8 +330,9 @@ class Options(QDialog):
     def _stop_preview(self):
         self.theme_timer.stop()
         self.stop_page_sound.emit()
-        if 'flipbook' in self.theme_icons:
-            self.theme_buttons['flipbook'].setIcon(self.theme_icons['flipbook'])
+        if self.flip_preview is not None and self.flip_preview.theme in self.theme_icons:
+            key = self.flip_preview.theme
+            self.theme_buttons[key].setIcon(self.theme_icons[key])
 
     def _animate_preview(self):
         elapsed = self.theme_clock.elapsed() / 1000
@@ -333,7 +343,7 @@ class Options(QDialog):
                 self.preview_returning = True
                 if self.checks["page_sound"].isChecked():
                     self.page_turned.emit()
-            self.theme_buttons['flipbook'].setIcon(QIcon(self.flip_preview.frame(elapsed)))
+            self.theme_buttons[self.flip_preview.theme].setIcon(QIcon(self.flip_preview.frame(elapsed)))
 
     def _sound_changed(self, enabled):
         if not enabled:
@@ -347,12 +357,15 @@ class Options(QDialog):
         self.theme_hint.setText(f"{THEMES[key]} selected" if key == self.saved_theme
                                 else f"Previewing {THEMES[key]}  ·  Save to keep it")
         self.config["theme"] = key
+        # Keep the previous page size for the other themes, including unsaved edits.
+        self.step.setVisible(key != 'pub')
+        self.pub_size.setVisible(key == 'pub')
         if initial:
             return
         self.theme_previewed.emit(key)
-        if key == 'flipbook':
-            if self.flip_preview is None:
-                self.flip_preview = FlipbookPreview()
+        if key in PAGE_THEMES:
+            if self.flip_preview is None or self.flip_preview.theme != key:
+                self.flip_preview = FlipbookPreview(key)
             if self.flip_preview.ready:
                 self.preview_returning = False
                 self.theme_clock.start()

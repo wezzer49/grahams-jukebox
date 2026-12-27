@@ -15,6 +15,7 @@ from sk_config import THEMES, defaults, save
 from sk_display import font
 import sk_flipbook
 from sk_jukebox import Jukebox
+import sk_pub
 
 
 class AlbumBrowserTests(unittest.TestCase):
@@ -46,10 +47,12 @@ class AlbumBrowserTests(unittest.TestCase):
     def paint(self):
         box = self.box
         with patch.object(box, 'text', wraps=box.text) as text, \
+                patch.object(sk_pub, 'label', wraps=sk_pub.label) as card, \
                 patch.object(sk_flipbook, 'label', wraps=sk_flipbook.label) as label:
             box.grab()
         # The grid caption takes precedence over a title printed on a blank sleeve.
         return ({c.args[2]: c.args[1] for c in label.call_args_list}
+                | {c.args[2]: c.args[1] for c in card.call_args_list}
                 | {c.args[1]: c.args[0] for c in text.call_args_list})
 
     def test_grid_and_open_album_show_artist_or_series_above_detail(self):
@@ -77,24 +80,32 @@ class AlbumBrowserTests(unittest.TestCase):
                     box.focus = 0
                     box.grid()
                     labels = self.paint()
-                    self.assertNotIn('Hidden song', labels)
+                    self.assertEqual('Hidden song' in labels, theme == 'pub')
                     cells = [rect for rect, _ in box.regions[:box._body_hits]]
                     if theme == 'flipbook':
                         self.assertLess(min(r.top() for r in cells), 30)
-                    self.assertEqual(len(cells), count)
+                    if theme != 'pub':
+                        self.assertEqual(len(cells), count)
+                    opened = set()
                     for i, rect in enumerate(cells):
-                        self.assertIn(f'{i+1:03}', labels)
+                        # A pub sleeve and its paper track list may both lead to the same album.
+                        index = None if theme == 'pub' else i
                         for dx in (.15, .85):
                             pos = rect.center().toPoint()
                             pos.setX(round(rect.left() + dx * rect.width()))
                             QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=pos)
-                            self.assertEqual((box.mode, box.focus), ('full', i))
+                            if index is None:
+                                index = box.focus
+                            self.assertEqual((box.mode, box.focus), ('full', index))
+                            self.assertIn(f'{index+1:03}', labels)
+                            opened.add(index)
                             self.assertIsNone(box.current)
                             self.assertFalse(box.queue)
                             self.assertIn('Hidden song', self.paint())
                             QTest.keyClick(box, Qt.Key.Key_C)
                             self.assertEqual(box.mode, 'grid')
                             box.grab()
+                    self.assertEqual(opened, set(range(count)))
 
     def test_album_numbers_and_sleeves_do_not_highlight_the_last_focus(self):
         box = self.box
@@ -162,13 +173,13 @@ class AlbumBrowserTests(unittest.TestCase):
                 QTest.keyClick(box, Qt.Key.Key_H)
                 self.assertEqual((box.mode, box.focus), ('grid', 2))
                 labels = self.paint()
-                self.assertNotIn('Hidden song', labels)
+                self.assertEqual('Hidden song' in labels, theme == 'pub')
                 self.assertNotIn('Singles', ' '.join(map(str, labels)))
                 self.assertNotIn('Queue', labels)
                 self.assertNotIn('Find', labels)
                 QTest.keyClick(box, Qt.Key.Key_Asterisk)
                 self.assertEqual(box.mode, 'queue')
-                self.assertIn('Queue empty' if theme == 'flipbook' else 'No songs waiting', self.paint())
+                self.assertIn('Queue empty' if theme in ('flipbook', 'pub') else 'No songs waiting', self.paint())
                 QTest.keyClick(box, Qt.Key.Key_C)
                 self.assertEqual((box.mode, box.focus), ('grid', 2))
 

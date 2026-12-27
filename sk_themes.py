@@ -9,12 +9,14 @@ from sk_config import BASE, DEFAULT_QUEUE_LIMIT, THEMES
 from sk_display import Display, SKINS
 from sk_library import Album, Track
 
+PAGE_THEMES = ('flipbook', 'pub')
+
 
 @lru_cache(maxsize=1)
 def _examples():
     # Keep previews available with an empty library and never show personal covers.
     return [Album(f'Artist {i}', f'Album {i}', [
-        Track(BASE / f'preview-{i}-{j}', f'Track {j}') for j in range(1, 4)
+        Track(BASE / f'preview-{i}-{j}', f'Track {j}') for j in range(1, 13)
     ]) for i in range(1, 7)]
 
 
@@ -65,7 +67,7 @@ def preview(theme, size: QSize) -> QPixmap:
     try:
         sample.p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         sample.p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        if theme == 'flipbook' and sample.albums:
+        if theme in PAGE_THEMES and sample.albums:
             from sk_flipbook import body
             body(sample, height)
         else:
@@ -79,10 +81,11 @@ def preview(theme, size: QSize) -> QPixmap:
 
 class FlipbookPreview:
     """A silent page turn drawn from the sample catalogue, independent of playback."""
-    def __init__(self):
+    def __init__(self, theme='flipbook'):
         from sk_flipbook import snapshot, slot_height
 
-        self.sample = sample = _Sample('flipbook')
+        self.theme = theme
+        self.sample = sample = _Sample(theme)
         sample.regions = []
         self.ready = len(sample.albums) > sample.config['page_size']
         if not self.ready:

@@ -99,7 +99,7 @@ class ThemePlaybackTests(unittest.TestCase):
 
     def test_preview_cancel_save_and_start_fresh_in_all_themes(self):
         self.open()
-        for theme in ("midnight", "vinyl", "flipbook", "classic"):
+        for theme in ("midnight", "vinyl", "flipbook", "pub", "classic"):
             with self.subTest(theme=theme):
                 self.box.add(REQUESTS)
                 self.wait(lambda: self.box.audio.position > 0)

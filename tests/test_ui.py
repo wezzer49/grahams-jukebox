@@ -11,7 +11,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from sk_brand import APP_NAME
-from sk_config import defaults, load, save
+from sk_config import THEMES, defaults, load, save
 from sk_jukebox import Jukebox
 
 
@@ -359,7 +359,7 @@ class JukeboxTests(unittest.TestCase):
     def test_mouse_settings_in_every_theme_after_resize(self):
         from unittest.mock import patch
         box = self.box
-        for theme in ("classic", "midnight", "vinyl", "flipbook"):
+        for theme in THEMES:
             box.configure(dict(box.config, theme=theme))
             for size in ((640, 440), (1280, 1024)):
                 with self.subTest(theme=theme, size=size):

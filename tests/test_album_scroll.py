@@ -306,7 +306,7 @@ class AlbumScrollTests(unittest.TestCase):
             with self.subTest(theme=theme):
                 scroll = self.open_album(theme)
                 count, capacity, line = scroll.layout
-                top = TOP + 72 if theme == 'flipbook' else 76
+                top = TOP + 72 if theme in ('flipbook', 'pub') else 76
                 scroll.offset = 1.5 * line
                 b.grab()
                 with patch.object(b, 'add') as add:

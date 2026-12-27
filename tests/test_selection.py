@@ -175,12 +175,12 @@ class SelectionTests(unittest.TestCase):
 
     def test_old_back_button_area_does_not_discard_typed_digits_in_any_theme(self):
         box = self.open_player()
-        for theme in ("classic", "midnight", "vinyl", "flipbook"):
+        for theme in THEMES:
             with self.subTest(theme=theme):
                 box.preview_theme(theme)
                 self.digits("00107")
                 self.fields("001", "07")
-                x = 130 if theme == "flipbook" else 723
+                x = 130 if theme in ("flipbook", "pub") else 723
                 QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(x, 40))
                 self.assertEqual((box.mode, box.digits), ("full", "00107"))
                 for digits in ("0010", "001", ""):
@@ -298,7 +298,7 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(box.visible, [0, 1, 2, 3])
                 QTest.keyClick(box, K.Key_Right)
                 self.assertEqual((box.visible, box.focus), ([4], 4))
-                if theme == 'flipbook':
+                if theme in ('flipbook', 'pub'):
                     import sk_flipbook
                     with patch.object(sk_flipbook, 'label', wraps=sk_flipbook.label) as label:
                         box.grab()

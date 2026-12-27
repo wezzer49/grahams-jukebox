@@ -103,6 +103,8 @@ class CabinetStartupTests(unittest.TestCase):
         self.press(SELECT)
         page(2)
         self.press(PREV)
+        self.assertEqual(w.theme, "pub")
+        self.press(PREV)
         self.assertEqual(w.theme, "flipbook")
         self.press(SELECT)
         page(3)

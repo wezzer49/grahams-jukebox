@@ -44,7 +44,10 @@ _FLIPBOOK = _Skin(
     muted='#afbfbc', rule='#54615d', accent='#ff7846', meter='#5ae3c4',
     high='#ffb65c', idle='#324743', rail='#42514e', progress='#ff6732',
     selected='#ff965c')
-SKINS = {'classic': _CLASSIC, 'midnight': _MIDNIGHT, 'vinyl': _VINYL, 'flipbook': _FLIPBOOK}
+_PUB = _Skin(background='#180e0a', panel='#271e17', text='#fff8de', muted='#dbc59c',
+             rule='#776144', accent='#f6c880', selected='#f5d391')
+SKINS = {'classic': _CLASSIC, 'midnight': _MIDNIGHT, 'vinyl': _VINYL,
+         'flipbook': _FLIPBOOK, 'pub': _PUB}
 
 A = Qt.AlignmentFlag
 LEFT = A.AlignLeft | A.AlignVCenter
@@ -93,7 +96,7 @@ class SettingsButton(QToolButton):
         player = self.parentWidget()
         scale, left, top = player.transform_values()
         theme = player.theme_preview or player.config['theme']
-        offset = 19 if theme == 'flipbook' else 30
+        offset = 19 if theme in ('flipbook', 'pub') else 30
         x = left + 1248 * scale
         y = top + scale * (player.logical_height - offset)
         side = max(26, min(38, round(36 * scale)))
@@ -118,6 +121,10 @@ class SettingsButton(QToolButton):
 class Display:
     ALBUM_HINT = 'Enter an album number using the number keys'
     TRACK_HINT = 'Enter a track number using 0–9'
+
+    @property
+    def display_theme(self):
+        return getattr(self, 'theme_preview', None) or self.config['theme']
 
     @property
     def width_album(self):
@@ -167,7 +174,7 @@ class Display:
     def paintEvent(self, event):
         p = QPainter(self)
         try:
-            self.skin = SKINS.get(self.theme_preview or self.config.get('theme'), _CLASSIC)
+            self.skin = SKINS.get(self.display_theme, _CLASSIC)
             p.fillRect(self.rect(), QColor(self.skin.background))
             scale, x, y = self.transform_values()
             p.translate(x, y)
@@ -176,7 +183,7 @@ class Display:
             p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
             self.p = p
             h = self.logical_height
-            flip = self.skin is _FLIPBOOK and self.mode != 'saver'
+            flip = self.display_theme in ('flipbook', 'pub') and self.mode != 'saver'
             if flip:
                 from sk_flipbook import body
                 now = time.monotonic()
@@ -488,7 +495,7 @@ class Display:
 
     def footer(self, y):
         skin = self.skin
-        if skin is _FLIPBOOK:
+        if skin is _FLIPBOOK or skin is _PUB:
             from sk_flipbook import deck
             deck(self, y+172, self.status_line(), getattr(self, 'motion', None))
             return

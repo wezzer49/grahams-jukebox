@@ -56,6 +56,7 @@ THEME_NOTES = {
     'midnight': 'Deep blue with cool cyan highlights',
     'vinyl': 'Burgundy with warm gold highlights',
     'flipbook': 'Animated page turns and CDs',
+    'pub': 'Four covers and printed track lists',
 }
 
 
@@ -273,11 +274,14 @@ class Setup(QDialog):
 
     def themes_page(self):
         page = self.page()
+        small = self.height() < 490
+        if small:
+            page.setContentsMargins(10, 6, 10, 6)
         row = QHBoxLayout()
-        row.setSpacing(20)
+        row.setSpacing(10 if small else 20)
         page.addLayout(row, 1)
         choices = QVBoxLayout()
-        choices.setSpacing(8)
+        choices.setSpacing(4 if small else 8)
         row.addLayout(choices, 1)
         self.samples, self.examples = {}, {}
         ignore = QSizePolicy.Policy.Ignored
@@ -288,7 +292,7 @@ class Setup(QDialog):
             image.setAccessibleName(title)
             image.setAccessibleDescription(THEME_NOTES[theme])
             image.setSizePolicy(ignore, ignore)
-            image.setMinimumSize(195, 58)
+            image.setMinimumSize(195, 42 if small else 58)
             choices.addWidget(image, 1)
             self.samples[theme] = image
         enlarged = QVBoxLayout()
@@ -303,11 +307,13 @@ class Setup(QDialog):
 
     def render_samples(self):
         # Render the album grid once per theme, then scale it for both views.
+        metrics = self.samples[self.theme].fontMetrics()
+        caption = max(metrics.horizontalAdvance(f'  {title}  ✓') for title in THEMES.values())
         for theme, item in self.samples.items():
             if theme not in self.examples:
                 self.examples[theme] = preview(theme, QSize(800, 576))
                 item.setIcon(QIcon(self.examples[theme]))
-            w = min(item.width() - 138, round((item.height() - 20) / .72))
+            w = max(1, min(item.width() - caption - 26, round((item.height() - 20) / .72)))
             item.setIconSize(QSize(w, round(w * .72)))
         self.show_example()
 

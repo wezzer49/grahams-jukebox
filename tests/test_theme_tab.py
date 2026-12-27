@@ -14,7 +14,7 @@ from sk_wifi import WifiPanel
 
 K = Qt.Key
 LEFT = Qt.MouseButton.LeftButton
-THEMES = ("classic", "midnight", "vinyl", "flipbook")
+THEMES = ("classic", "midnight", "vinyl", "flipbook", "pub")
 
 
 class ThemeTabTests(unittest.TestCase):
@@ -54,7 +54,7 @@ class ThemeTabTests(unittest.TestCase):
         self.assertEqual([k for k, button in self.buttons.items() if button.isChecked()], [key])
         self.assertEqual(self.original["theme"], "vinyl")
 
-    def test_four_previews_fit_in_two_rows_and_two_columns(self):
+    def test_three_standard_and_two_wide_previews_fit(self):
         self.assertEqual(set(self.buttons), set(THEMES))
         page = self.dialog.tabs.currentWidget()
         tiles = []
@@ -67,7 +67,9 @@ class ThemeTabTests(unittest.TestCase):
             self.assertTrue(page.rect().contains(rect))
             self.assertFalse(any(rect.intersects(previous) for previous in tiles))
             tiles.append(rect)
-        self.assertEqual(len({rect.center().x() for rect in tiles}), 2)
+        self.assertEqual(len({rect.center().y() for rect in tiles[:3]}), 1)
+        self.assertEqual(len({rect.center().y() for rect in tiles[3:]}), 1)
+        self.assertGreater(tiles[-1].width(), tiles[0].width())
         self.assertEqual(len({rect.center().y() for rect in tiles}), 2)
         self.assert_selected("vinyl")
 
@@ -111,6 +113,33 @@ class ThemeTabTests(unittest.TestCase):
         self.assertFalse(self.dialog.theme_timer.isActive())
         self.assertEqual(tile.icon().cacheKey(), original_icon)
 
+    def test_pub_has_its_own_animation_and_keeps_other_themes_page_size(self):
+        dlg = self.dialog
+        dlg.step.setCurrentIndex(0)
+        flip, pub = self.buttons["flipbook"], self.buttons["pub"]
+        old_flip, old_pub = flip.icon().cacheKey(), pub.icon().cacheKey()
+        self.assertNotEqual(flip.icon().pixmap(320, 200).toImage(),
+                            pub.icon().pixmap(320, 200).toImage())
+        QTest.mouseClick(flip, LEFT)
+        QTest.mouseClick(pub, LEFT)
+        QTest.qWait(120)
+        self.assertEqual(flip.icon().cacheKey(), old_flip)
+        self.assertNotEqual(pub.icon().cacheKey(), old_pub)
+        self.open_tab("Player")
+        self.assertFalse(dlg.step.isVisible())
+        self.assertTrue(dlg.pub_size.isVisible())
+        self.assertEqual(pub.icon().cacheKey(), old_pub)
+        self.open_tab("Themes")
+        QTest.mouseClick(self.buttons["vinyl"], LEFT)
+        self.open_tab("Player")
+        self.assertTrue(dlg.step.isVisible())
+        self.assertEqual(dlg.step.currentData(), 2)
+        self.open_tab("Themes")
+        QTest.mouseClick(pub, LEFT)
+        dlg.accept()
+        self.assertEqual(dlg.config["theme"], "pub")
+        self.assertEqual(dlg.config["page_size"], 2)
+
     def test_arrow_keys_navigate_the_grid(self):
         # Navigate by physical row and column even if themes are reordered.
         def position(key):
@@ -118,11 +147,11 @@ class ThemeTabTests(unittest.TestCase):
             center = button.mapTo(self.dialog, button.rect().center())
             return center.y(), center.x()
 
-        a, b, c, d = sorted(self.buttons, key=position)
+        a, b, c, d, e = sorted(self.buttons, key=position)
         QTest.mouseClick(self.buttons[a], LEFT)
         self.buttons[a].setFocus()
-        for arrow, destination in ((K.Key_Right, b), (K.Key_Down, d),
-                                   (K.Key_Left, c), (K.Key_Up, a)):
+        for arrow, destination in ((K.Key_Right, b), (K.Key_Right, c),
+                                   (K.Key_Down, e), (K.Key_Left, d), (K.Key_Up, a)):
             QTest.keyClick(self.app.focusWidget(), arrow)
             self.app.processEvents()
             self.assertIs(self.app.focusWidget(), self.buttons[destination])

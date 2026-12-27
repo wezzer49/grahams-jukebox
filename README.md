@@ -14,7 +14,7 @@ python3 -m venv --system-site-packages .venv
 .venv/bin/python -B sk_jukebox.py --setup
 ```
 
-Use the setup wizard to teach the cabinet keys and choose Classic, Midnight, Vinyl or Flipbook. For later desktop launches, run `.venv/bin/python -B sk_jukebox.py`.
+Use the setup wizard to teach the cabinet keys and choose Classic, Midnight, Vinyl, Flipbook or Original Pub. For later desktop launches, run `.venv/bin/python -B sk_jukebox.py`.
 
 ### Use an existing folder
 
@@ -26,7 +26,11 @@ Every launch starts with an empty queue and no song playing. The player remember
 
 ## Browse albums
 
-Each album appears once as you turn the pages. The last page shows only the remaining albums. Choose two or four covers under **Player → Albums per page**. The default is four.
+Each album appears once as you turn the pages. The last page shows only the remaining albums. Choose **O → Themes → Original Pub** to see the printed cards. Press **Save** to keep the theme.
+
+**Original Pub** shows four album slots on two angled panels. Each panel holds a cover above and below a pair of paper track lists. Read the album number on the black strip, then type the album and track numbers and press the tick. The arrows turn the panels. Cards list up to 20 tracks. For longer albums, the last line counts the remaining tracks. Enter the album number to see the full list.
+
+The other themes keep your choice of two or four covers under **Player → Albums per page**.
 
 The artist appears above the album title. With folder names enabled, the player checks for a consistent artist in the audio tags when the folder gives no artist. This keeps folder titles and selection numbers intact. Numbered compilations show the series above the edition and disc.
 
@@ -34,7 +38,7 @@ The artist appears above the album title. With folder names enabled, the player 
 
 Open **O → Player → Maximum songs waiting**, choose **1 to 10** and save. The default is three waiting songs plus the one playing. Lowering the limit keeps existing requests and blocks new ones until there is room.
 
-In Flipbook, **Up Next** numbers the waiting songs in playback order. With ten waiting, the panel shows **1–3**, **4–6**, **7–9**, then **10** alone, changing every five seconds before returning to the first three. Long titles scroll sideways together. Short titles and position numbers stay still. Click **Up Next** or **Track List** to open the full queue.
+In Flipbook and Original Pub, **Up Next** numbers the waiting songs in playback order. With ten waiting, the panel shows **1–3**, **4–6**, **7–9**, then **10** alone, changing every five seconds before returning to the first three. Long titles scroll sideways together. Short titles and position numbers stay still. Click **Up Next** or **Track List** to open the full queue.
 
 ## Browse long track lists
 
@@ -50,7 +54,7 @@ The square **0–9** keys say **Choose album** on the grid and **Choose track** 
 
 Choose individual tracks starting at **01**. When the last requested song ends, playback stops.
 
-In Flipbook, selecting a song sends the disc from the sleeve to the player if it starts straight away, or to its numbered position in **Up Next** if it has to wait. A new request reveals its group for five seconds before the display cycles on.
+In Flipbook and Original Pub, selecting a song sends the disc from the sleeve to the player if it starts straight away, or to its numbered position in **Up Next** if it has to wait. A new request reveals its group for five seconds before the display cycles on.
 
 ## Import albums from a USB drive
 

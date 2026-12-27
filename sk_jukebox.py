@@ -236,14 +236,21 @@ class Jukebox(Display, QWidget):
         self.update()
 
     @property
+    def page_size(self):
+        # Two physical leaves, each holding two albums. Preserve the user's
+        # preferred grid size for the other themes.
+        return 4 if self.display_theme == 'pub' else self.config['page_size']
+
+    @property
     def visible(self):
-        end = min(self.page + self.config['page_size'], len(self.albums))
-        return list(range(self.page, end))
+        size = self.page_size
+        start = self.page // size * size
+        return list(range(start, min(start + size, len(self.albums))))
 
     def grid(self):
         self.invalid = ''
         self.mode, self.digits, self.row = 'grid', '', 0
-        size = self.config['page_size']
+        size = self.page_size
         self.page = self.focus // size * size
         self.update()
 
@@ -276,7 +283,7 @@ class Jukebox(Display, QWidget):
         elif self.mode == 'queue':
             self.move(direction * self.list_rows)
         else:
-            size = self.config['page_size']
+            size = self.page_size
             pages = math.ceil(len(self.albums) / size)
             self.focus = ((self.page // size + direction) % pages) * size
             self.grid()

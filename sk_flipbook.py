@@ -79,6 +79,9 @@ def art_box(view, height, slot=None):
         # Centre the open sleeve and caption together on the left page.
         size = min(404, height-142)
         return Box(48 + (404-size)*.66, (height-size-96)/2, size, size)
+    if view.display_theme == 'pub':
+        from sk_pub import cover_position
+        return cover_position(height, slot).translated(-LEFT_EDGE, -TOP)
     cell = slot_box(view, height, slot)
     if cell.width() == WIDTH:
         size = min(404, height-56)
@@ -300,6 +303,10 @@ def queue_pages(view, height):
 
 
 def print_pages(view, height, extension):
+    if view.display_theme == 'pub' and view.mode == 'grid':
+        from sk_pub import print_rack
+        print_rack(view, height)
+        return
     p = view.p
     paper(p, height)
     if view.mode == 'queue':
@@ -334,10 +341,18 @@ def snapshot(view, height, extension):
 def body(view, h, motion=None):
     p = view.p
     height = slot_height(h)
+    if view.display_theme == 'pub' and view.mode == 'grid':
+        from sk_pub import cabinet
+        cabinet(view, height, motion)
+        return
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.fillRect(Box(0, 0, 1280, h-182), gradient(0, 0, 0, h-182, (0, '#243438'),
-               (.12, '#18292c'), (.9, '#182528'), (1, '#0f1a1d')))
+    if view.display_theme == 'pub':
+        from sk_pub import surround
+        p.drawPixmap(0, 0, surround(height))
+    else:
+        p.fillRect(Box(0, 0, 1280, h-182), gradient(0, 0, 0, h-182, (0, '#243438'),
+                   (.12, '#18292c'), (.9, '#182528'), (1, '#0f1a1d')))
     book = Box(LEFT_EDGE, TOP, WIDTH, height)
     shadow(p, book.adjusted(-4, 0, 4, 8), 11)
     for n in range(4, 0, -1):
@@ -395,8 +410,14 @@ def deck(view, h, status, motion=None):
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     y = h-182
-    p.fillRect(Box(0, y, 1280, 182), gradient(0, y, 0, h, (0, '#3d5051'), (.018, '#263639'),
-               (.06, '#19292b'), (.85, '#0c1619'), (1, '#172729')))
+    light = view.skin.accent if view.display_theme == 'pub' else MINT
+    if view.display_theme == 'pub':
+        finish = gradient(0, y, 0, h, (0, '#987244'), (.018, '#3d3025'), (.06, '#211d19'),
+                          (.85, '#110f0d'), (1, '#2e221b'))
+    else:
+        finish = gradient(0, y, 0, h, (0, '#3d5051'), (.018, '#263639'),
+                          (.06, '#19292b'), (.85, '#0c1619'), (1, '#172729'))
+    p.fillRect(Box(0, y, 1280, 182), finish)
     for x in (696, 959):
         p.fillRect(Box(x, y+21, 1, 103), QColor('#455456'))
     # Motor well and the spindle. Spin follows the real playback position,
@@ -411,7 +432,7 @@ def deck(view, h, status, motion=None):
         if motion is None or motion.flight is None:
             draw_disc(p, Box(35, y+18, 110, 110), view.cover(a.cover), view.audio.position*.105)
         paused = view.audio.paused
-        accent = LAMP if paused else MINT
+        accent = LAMP if paused else light
         panel(p, Box(173, y+22, 10, 10), accent, 5)
         label(p, Box(192, y+12, 309, 30), 'PAUSED' if paused else 'NOW PLAYING', 15, accent, spacing=1.5)
         label(p, Box(515, y+11, 156, 30), view.code(view.current), 17, GREY, align=RIGHT, mono=True)
@@ -430,7 +451,7 @@ def deck(view, h, status, motion=None):
             int(view.audio.duration*(pos.x()-bar.x())/bar.width())))
     else:
         draw_disc(p, Box(35, y+18, 110, 110))
-        label(p, Box(172, y+14, 499, 28), 'READY', 16, MINT, spacing=2)
+        label(p, Box(172, y+14, 499, 28), 'READY', 16, light, spacing=2)
         label(p, Box(171, y+44, 500, 39), view.ready_prompt(), 27, WHITE, spacing=-.4)
         label(p, Box(172, y+86, 502, 32), f'{view.album_count}    /    {view.track_count}', 19, GREY, False)
         if not view.queue:
@@ -461,7 +482,7 @@ def deck(view, h, status, motion=None):
     if not view.queue:
         label(p, Box(986, y+49, 268, 38), 'Queue empty', 21, GREY, False)
     for n, (i, j) in enumerate(view.queue[first:end]):
-        label(p, Box(986, y+45+n*27, 38, 26), f'{first+n+1}.', 16, MINT, mono=True)
+        label(p, Box(986, y+45+n*27, 38, 26), f'{first+n+1}.', 16, light, mono=True)
         up_next(Box(1024, y+45+n*27, 231, 26), i, j, 18, False)
     if motion is not None:
         progress = motion.title_progress(tuple(group), max((row[3] for row in moving), default=0))
@@ -621,7 +642,7 @@ class Motion:
         return view.mode, view.page, view.focus, view.row, slot_height(view.logical_height)
 
     def before(self, view):
-        if view.config['theme'] != 'flipbook' or view.mode not in ('grid', 'full', 'queue'):
+        if view.display_theme not in ('flipbook', 'pub') or view.mode not in ('grid', 'full', 'queue'):
             return None
         if view.mode == 'queue' and len(view.queue) <= view.list_rows:
             return None
@@ -650,7 +671,7 @@ class Motion:
         self.timer.start()
 
     def slide(self, view):
-        if view.config['theme'] == 'flipbook' and view.albums:
+        if view.display_theme in ('flipbook', 'pub') and view.albums:
             self.old = self.new = None
             self.slide_at = time.monotonic()
             self.timer.start()
@@ -661,12 +682,12 @@ class Motion:
 
     def load(self, view):
         self.playing = None
-        if view.config['theme'] == 'flipbook' and view.current:
+        if view.display_theme in ('flipbook', 'pub') and view.current:
             self.playing = DiscDrop.from_album(view, view.current)
             self.timer.start()
 
     def enqueue(self, view, slot):
-        if view.config['theme'] == 'flipbook':
+        if view.display_theme in ('flipbook', 'pub'):
             self.drops.append(DiscDrop.from_album(view, view.queue[slot], slot))
             self.timer.start()
 

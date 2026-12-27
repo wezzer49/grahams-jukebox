@@ -77,7 +77,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(w.keys['Previous page'], int(K.Key_A))
         self.press(K.Key_X, K.Key_D)
         self.assertEqual(w.theme, 'midnight')
-        self.assertEqual(list(w.samples), ['classic', 'midnight', 'vinyl', 'flipbook'])
+        self.assertEqual(list(w.samples), ['classic', 'midnight', 'vinyl', 'flipbook', 'pub'])
         self.assertTrue(all(not b.icon().isNull() for b in w.samples.values()))
         self.press(K.Key_X)
         self.assertEqual(w.stack.currentIndex(), 3)
@@ -115,7 +115,7 @@ class SetupTests(unittest.TestCase):
             w.stop_test()
         self.assertEqual(w.volume.value(), 100)
 
-    def test_flipbook_preview_and_selection_on_small_display(self):
+    def test_page_theme_previews_and_selection_on_small_display(self):
         with patch.object(Setup, 'screen') as screen:
             screen.return_value.availableGeometry.return_value = QRect(0, 0, 800, 600)
             w = Setup(self.cfg, self.bindings, silent=True)
@@ -127,6 +127,10 @@ class SetupTests(unittest.TestCase):
         self.assertLessEqual(w.frameGeometry().width(), 800)
         self.assertLessEqual(w.frameGeometry().height(), 600)
         self.press(K.Key_Left)
+        self.assertEqual(w.theme, 'pub')
+        self.assertTrue(w.samples['pub'].isChecked())
+        self.assertIn('Four covers', w.look.text())
+        self.press(K.Key_Left)
         self.assertEqual(w.theme, 'flipbook')
         self.assertTrue(w.samples['flipbook'].isChecked())
         self.assertIn('Animated page turns', w.look.text())
@@ -136,11 +140,12 @@ class SetupTests(unittest.TestCase):
         self.assertGreater(w.example.pixmap().width(), 300)
         self.assertLessEqual(w.example.pixmap().height(), w.example.height())
         self.press(K.Key_Right)
+        self.press(K.Key_Right)
         self.assertEqual(w.theme, 'classic')
-        w.samples['flipbook'].click()
+        w.samples['pub'].click()
         w.accept()
         save(self.state, w.config)
-        self.assertEqual(load(self.state)[0]['theme'], 'flipbook')
+        self.assertEqual(load(self.state)[0]['theme'], 'pub')
 
     def test_offline_first_start_connects_with_keyboard_then_learns_keys(self):
         self.network.ssid = ''
@@ -287,7 +292,7 @@ class SetupTests(unittest.TestCase):
         self.assertLessEqual(dialog.frameGeometry().height(), 440)
         tile = dialog.theme_buttons['flipbook']
         save_button = dialog.findChild(QPushButton, 'save')
-        for button in (tile, save_button):
+        for button in (tile, dialog.theme_buttons['pub'], save_button):
             self.assertTrue(button.isVisible())
             self.assertTrue(button.visibleRegion().contains(button.rect().center()))
         QTest.keyClick(tile, K.Key_Return)
