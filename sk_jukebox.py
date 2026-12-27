@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
 """A local Linux implementation of the SK 4.x jukebox player."""
+import sk_boot
+
+if __name__ == '__main__':
+    # Choose the complete build before importing any of its Qt modules.
+    raise SystemExit(sk_boot.launch())
+
 import csv
 from datetime import datetime
 import fcntl
@@ -78,6 +84,7 @@ class Jukebox(Display, QWidget):
         self.worker = None
         self.again = False
         self.closing = False
+        self.restart_requested = False
         self.media = []
         self.regions = []
         self.invalid = ''
@@ -483,7 +490,10 @@ class Jukebox(Display, QWidget):
             self.preview_theme(None)
         if accepted:
             self.configure(dialog.config)
-            if dialog.setup_requested:
+            if dialog.restart_requested:
+                self.restart_requested = True
+                self.close()
+            elif dialog.setup_requested:
                 self.setup()
         dialog.deleteLater()
 
@@ -752,7 +762,9 @@ def run_player():
     app.setDesktopFileName('sk-jukebox')
     player = Jukebox()
     player.startup(nuc='--nuc' in sys.argv, setup='--setup' in sys.argv)
-    return app.exec()
+    QTimer.singleShot(0, sk_boot.ready)
+    status = app.exec()
+    return sk_boot.RESTART if player.restart_requested else status
 
 
 def main():
@@ -775,7 +787,3 @@ def main():
         os.environ.setdefault('SK_JUKEBOX_WAIT_FOR_SPEAKER', '1')
         os.environ['SK_JUKEBOX_VIDEO_ONLY'] = '1'
         return run_player()
-
-
-if __name__ == '__main__':
-    sys.exit(main())

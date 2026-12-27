@@ -9,6 +9,7 @@ from PySide6.QtMultimedia import (
     QAudioBuffer, QAudioBufferOutput, QAudioDevice, QAudioFormat, QAudioOutput, QMediaPlayer,
 )
 
+from sk_boot import APP_DIR
 from sk_outputs import display_output, video_only
 
 
@@ -20,7 +21,7 @@ _PCM = {
     _FORMAT.UInt8: (np.uint8, 128, 128),
 }
 _BANDS = 32
-_TURN_WAV = Path(__file__).with_name('page-turn.wav')
+_TURN_WAV = APP_DIR / 'page-turn.wav'
 _TURN_GAIN = .6
 _SIZE = 2048
 _WINDOW = np.hanning(_SIZE).astype(np.float32)[:, None]

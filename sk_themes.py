@@ -7,13 +7,16 @@ from PySide6.QtGui import QColor, QPainter, QPixmap
 
 from sk_config import BASE, DEFAULT_QUEUE_LIMIT, THEMES
 from sk_display import Display, SKINS
-from sk_library import Album, Track
+from sk_library import Album, Track, scan
 
 PAGE_THEMES = ('flipbook', 'pub')
 
 
 @lru_cache(maxsize=1)
 def _examples():
+    examples = scan([BASE / 'Demo Music'])
+    if examples:
+        return examples
     # Keep previews available with an empty library and never show personal covers.
     return [Album(f'Artist {i}', f'Album {i}', [
         Track(BASE / f'preview-{i}-{j}', f'Track {j}') for j in range(1, 13)

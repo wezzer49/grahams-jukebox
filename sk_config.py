@@ -4,10 +4,11 @@ import json
 import os
 from pathlib import Path
 from PySide6.QtCore import Qt
+from sk_boot import APP_DIR, DEFAULT_INI
 from sk_cabinet import checked
 from sk_greeting import GREETINGS
 
-BASE = Path(__file__).resolve().parent
+BASE = APP_DIR
 DEFAULT_QUEUE_LIMIT = 3
 MAX_QUEUE_LIMIT = 10
 THEMES = {'classic': 'Classic', 'midnight': 'Midnight', 'vinyl': 'Vinyl',
@@ -32,7 +33,7 @@ _KEYS = {
 }
 
 
-def defaults(path=None):
+def defaults(path=DEFAULT_INI):
     ini = configparser.ConfigParser(interpolation=None, strict=False)
     if path is not None:
         ini.read(path, encoding='cp1252')

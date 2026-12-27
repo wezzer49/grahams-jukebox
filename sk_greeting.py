@@ -1,8 +1,8 @@
 """Short, offline startup announcements for Graham's Jukebox."""
-from pathlib import Path
 from time import monotonic
 
 from PySide6.QtCore import QTimer
+from sk_boot import APP_DIR
 
 
 GREETINGS = {
@@ -16,7 +16,7 @@ GREETING_LIMIT = 30
 def greeting_path(key):
     if key not in ('ready', 'welcome'):
         return None
-    return Path(__file__).with_name('Greetings') / f'{key}.wav'
+    return APP_DIR / 'Greetings' / f'{key}.wav'
 
 
 class StartupGreeting(QTimer):

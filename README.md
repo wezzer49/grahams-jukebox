@@ -44,6 +44,16 @@ In Flipbook and Original Pub, **Up Next** numbers the waiting songs in playback 
 
 Open an album and leave the controls idle for two seconds. A list that extends beyond the screen scrolls down, pauses at the end, then returns to the top. Short lists stay still. Type the track number to pause the list. Only a complete number highlights a track. Pressing the tick with an empty field briefly shows a keypad hint. Up and Down, the mouse wheel and clicks on the list cannot pick a song.
 
+## Update the player
+
+Press **O**, then open **Updates → Check for updates**. Check the commit shown and choose **Install update** if you trust it. You can keep listening during the check and download. **Restart player** stops playback and clears the queue. You can also wait until the next start.
+
+The player keeps your music, settings and local sounds in place. If a new build fails before its first successful start, the previous build remains selected for the next launch. To go back later, choose **Restore previous version** and restart. Playback and rollback work offline.
+
+To publish an update, push tested player changes to [the main branch](https://github.com/wezzer49/grahams-jukebox/tree/main). The player checks only when asked. It compares the installed code with the latest commit, so documentation changes alone do not trigger an update. Anyone who can change that branch can supply executable code. Keep write access restricted.
+
+Install a build with the Updates tab once on each device. In-app updates cover top-level `sk_*.py` player modules except the local launcher `sk_boot.py`. Changes to the launcher, dependencies, installers or bundled assets require a separate installation.
+
 ## Pick another track
 
 At **Select album and track**, type the album number, then the track number. Pressing the tick alone on the album grid shows a number-key hint for three seconds. Typing dismisses it immediately.

@@ -9,6 +9,7 @@ from sk_config import BASE, DEFAULT_QUEUE_LIMIT, MAX_QUEUE_LIMIT
 from sk_import_ui import AlbumImport
 from sk_themes import FlipbookPreview, PAGE_THEMES, THEMES, preview
 from sk_sound import SoundPanel
+from sk_update_ui import UpdatePanel
 from sk_wifi import WifiPanel
 from PySide6.QtWidgets import (
     QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout,
@@ -59,7 +60,7 @@ QLabel[muted="true"] { font-size: 13px; }
 QLabel[heading="true"] { font-size: 15px; }
 QPushButton, QComboBox { min-width: 46px; padding: 5px 7px; }
 QCheckBox { padding: 2px; }
-QTabBar::tab { padding: 6px 12px; }
+QTabBar::tab { padding: 6px 8px; }
 QScrollArea { border: none; background: transparent; }
 """
 
@@ -97,6 +98,7 @@ class Options(QDialog):
         self.setStyleSheet(_STYLE + (_COMPACT if self.compact else ""))
         self.resize(QSize(824, 696).boundedTo(area))
         self.setup_requested = False
+        self.restart_requested = False
         self.config = dict(config)
         self.defaults = {name: int(code) for name, code in bindings.items()}
         self.keys = self.defaults.copy()
@@ -131,6 +133,11 @@ class Options(QDialog):
         wifi = self._page("Wi-Fi")
         self.wifi = WifiPanel()
         wifi.addWidget(self.wifi)
+        self.updates = UpdatePanel()
+        self._page("Updates").addWidget(self.updates)
+        self.updates.restart_requested.connect(self.restart_player)
+        self.updates.applying.connect(self._lock_for_update)
+        self.sound.committing.connect(self.updates.setDisabled)
         self.tabs.currentChanged.connect(self._stop_capture)
         if conflict:
             self.tabs.setCurrentIndex(self.keys_tab)
@@ -139,11 +146,14 @@ class Options(QDialog):
         self.setup_button = _button("Setup wizard…", self.open_setup)
         footer.addWidget(self.setup_button)
         footer.addStretch()
-        footer.addWidget(_button("Cancel", self.reject))
+        cancel = _button("Cancel", self.reject)
+        footer.addWidget(cancel)
         save = _button("Save", self.accept)
         save.setObjectName("save")
         for button in (save, self.setup_button):
             self.sound.committing.connect(button.setDisabled)
+        for button in (save, self.setup_button, cancel):
+            self.updates.applying.connect(button.setDisabled)
         footer.addWidget(save)
         layout.addLayout(footer)
         for b in self.findChildren(QPushButton) + list(self.theme_buttons.values()):
@@ -152,6 +162,20 @@ class Options(QDialog):
     def open_setup(self):
         self.setup_requested = True
         self.accept()
+
+    def restart_player(self):
+        self.restart_requested = True
+        self.accept()
+
+    def _lock_for_update(self, busy):
+        # Keep scanning, imports and sound changes separate from installation.
+        for i in range(self.tabs.count()):
+            if i != self.tabs.currentIndex():
+                self.tabs.setTabEnabled(i, not busy)
+
+    def reject(self):
+        if not self.updates.installing:
+            super().reject()
 
     def _page(self, title):
         page = QWidget()
@@ -312,7 +336,7 @@ class Options(QDialog):
             choices.addWidget(button, row, column * span, 1, span)
         page.addLayout(choices, 1)
         self._check(page, "page_sound", "Page-turn sound for Flipbook and Original Pub", True)
-        self.checks["page_sound"].setEnabled(Path(__file__).with_name("page-turn.wav").is_file())
+        self.checks["page_sound"].setEnabled((BASE / "page-turn.wav").is_file())
         self.checks["page_sound"].toggled.connect(self._sound_changed)
         self._choose_theme(self.saved_theme, initial=True)
         self.tabs.currentChanged.connect(self._show_themes)
@@ -483,6 +507,8 @@ class Options(QDialog):
         self.notice.setText(f"{name} now uses {_key_name(code)}.")
 
     def accept(self):
+        if self.updates.installing:
+            return
         self.sound.save(self.config)
         self.config.update({key: box.isChecked() for key, box in self.checks.items()})
         self.config["roots"] = [self.folders.item(i).text() for i in range(self.folders.count())]
