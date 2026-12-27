@@ -95,8 +95,10 @@ class SelectionTests(unittest.TestCase):
         self.fields("1", "07")
         self.select()
         self.assertEqual(box.current, (0, 6))
+        QTest.keyClick(box, K.Key_C)
         self.digits("202")
         self.select()
+        QTest.keyClick(box, K.Key_C)
         self.digits("30")
         self.fields("3", "0_")
         QTest.keyClick(box, K.Key_C)
@@ -113,7 +115,11 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual((box.mode, box.focus), ("full", 2))
         self.fields("3", "__")
         QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(745, 119))
-        self.assertEqual((box.mode, box.digits, box.current), ("grid", "", (2, 1)))
+        self.assertEqual((box.mode, box.digits, box.row, box.current), ("full", "3", 1, (2, 1)))
+        self.fields("3", "__")
+        self.digits("03")
+        self.select()
+        self.assertEqual(box.queue, [(2, 2)])
 
     def test_back_to_albums_cancels_the_visible_request_in_every_theme(self):
         box = self.open_player()
@@ -135,6 +141,74 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(box.row, -1)
         self.select()
         self.assertEqual((box.current, box.queue), ((2, 0), [(2, 1), (2, 2)]))
+
+    def test_select_more_tracks_and_recover_from_duplicate_or_full_queue(self):
+        box = self.open_player()
+        self.digits("102")
+        self.select()
+        self.assertEqual((box.current, box.mode, box.row), ((0, 1), "full", 1))
+        self.fields("1", "__")
+        self.digits("02")
+        self.select()
+        self.assertIn("Already", box.message)
+        self.fields("1", "__")
+        for track in ("03", "04", "05"):
+            self.digits(track)
+            self.select()
+            self.fields("1", "__")
+        self.digits("06")
+        self.select()
+        self.assertIn("Queue full", box.message)
+        self.assertEqual((box.mode, box.row), ("full", 5))
+        self.assertEqual(box.queue, [(0, 2), (0, 3), (0, 4)])
+        self.fields("1", "__")
+        box.hold_clear.setInterval(30)
+        QTest.keyPress(box, K.Key_C)
+        QTest.qWait(80)
+        QTest.keyRelease(box, K.Key_C)
+        self.assertEqual((box.mode, box.row, box.current, box.queue), ("full", 5, (0, 1), []))
+        self.digits("07")
+        self.select()
+        QTest.keyClick(box, K.Key_C)
+        self.assertEqual((box.mode, box.digits, box.queue), ("grid", "", [(0, 6)]))
+
+    def test_auto_confirm_and_row_selection_clear_only_the_track_field(self):
+        box = self.open_player()
+        box.config["auto"] = True
+        self.digits("103")
+        self.fields("1", "__")
+        self.digits("05")
+        self.assertEqual((box.current, box.queue, box.row), ((0, 2), [(0, 4)], 4))
+        self.fields("1", "__")
+        QTest.keyClick(box, K.Key_Down)
+        self.fields("1", "06")
+        self.select()
+        self.assertEqual((box.row, box.queue), (5, [(0, 4), (0, 5)]))
+        self.fields("1", "__")
+
+    def test_clear_returns_to_page_19_even_when_an_album_spans_two_pages(self):
+        box = self.open_player([2] * 80)
+        for step in (2, 4):
+            with self.subTest(step=step):
+                box.config["step"] = step
+                box.page = box.focus = 0
+                box.grid()
+                for _ in range(18):
+                    QTest.keyClick(box, K.Key_Right)
+                page = 18 * step
+                self.assertEqual(box.page, page)
+                # The last sleeve also appears on the next page at step two.
+                album = box.visible[-1]
+                self.digits(box.number(album) + "02")
+                self.select()
+                self.assertEqual((box.mode, box.focus, box.row), ("full", album, 1))
+                QTest.keyClick(box, K.Key_C)
+                self.assertEqual((box.mode, box.page, box.focus), ("grid", page, album))
+                self.digits("0901")
+                self.select()
+                QTest.keyClick(box, K.Key_C)
+                self.assertEqual(box.focus, 8)
+                self.assertIn(box.focus, box.visible)
 
     def test_arrow_highlight_and_typed_digits_stay_separate(self):
         box = self.open_player()
@@ -166,5 +240,10 @@ class SelectionTests(unittest.TestCase):
         self.fields("10", "101")
         self.select()
         self.assertEqual(box.current, (9, 100))
+        self.fields("10", "___")
+        self.digits("002")
+        self.select()
+        self.assertEqual(box.queue, [(9, 1)])
+        QTest.keyClick(box, K.Key_C)
         self.digits("1")
         self.fields("1_", "__")

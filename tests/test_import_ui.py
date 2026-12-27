@@ -2,12 +2,14 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from PySide6.QtCore import QEventLoop, QTimer, Qt
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
+from PySide6.QtTest import QTest
 
 from sk_import_ui import AlbumImport
 from sk_library import scan
@@ -52,6 +54,118 @@ class ImportDialogTests(unittest.TestCase):
             QTimer.singleShot(12, loop.quit)
             loop.exec()
         self.app.processEvents()
+
+    def test_progress_and_release_only_selected_usb_after_success(self):
+        folder = self.album('Example', 3)
+        (folder / '01 Sample.mp3').write_bytes(bytes(3 * 1024**2))
+        device = SimpleNamespace(root=self.drive, label='Sample drive')
+        unrelated = SimpleNamespace(root=self.drive.parent / 'elsewhere', label='Other')
+        with patch('sk_import_ui.prepare', return_value=(device, unrelated)), \
+                patch('sk_import_ui.eject') as eject:
+            d = self.open()
+            values = []
+            d.progress.valueChanged.connect(values.append)
+            eject.assert_not_called()
+            d.add.click()
+            self.wait()
+            self.assertIn(0, values)
+            self.assertIn(99, values)
+            self.assertEqual(values[-1], 100)
+            self.assertEqual(d.percent.text(), '100%')
+            self.assertTrue(d.progress.isVisible())
+            self.assertIn('Safe to remove USB', d.detail.text())
+            eject.assert_called_once_with(device)
+
+    def test_busy_device_retry_without_copying_twice(self):
+        self.album('Example', 3)
+        device = SimpleNamespace(root=self.drive, label='Test')
+        with patch('sk_import_ui.prepare', return_value=(device,)), \
+                patch('sk_import_ui.eject', side_effect=[RuntimeError('Busy'), None]) as eject:
+            d = self.open()
+            d.add.click()
+            self.wait()
+            self.assertNotIn('Safe to remove', d.detail.text())
+            self.assertIn('Busy', d.warning.text())
+            self.assertIs(d.focusWidget(), d.release)
+            QTest.keyClick(d.release, Qt.Key.Key_Return)
+            self.wait()
+            self.assertEqual(eject.call_count, 2)
+            self.assertIn('Safe to remove USB', d.detail.text())
+            self.assertEqual(len(scan([self.dest])), 1)
+
+    def test_eject_never_runs_on_failure_cancel_or_local_folder(self):
+        self.album('Example', 3)
+        device = SimpleNamespace(root=self.drive, label='Test')
+        with patch('sk_import_ui.prepare', return_value=(device,)), \
+                patch('sk_import_ui.eject') as eject:
+            d = self.open()
+            d.cancel.click()
+            eject.assert_not_called()
+            with patch('sk_import.os.fsync', side_effect=OSError('Write failed')):
+                d = self.open()
+                d.add.click()
+                self.wait()
+                self.assertNotIn('Safe to remove', d.detail.text())
+                self.assertNotEqual(d.percent.text(), '100%')
+                eject.assert_not_called()
+                d.close()
+            with patch('sk_import_ui.prepare', return_value=()):
+                d = self.open()
+                d.add.click()
+                self.wait()
+                self.assertNotIn('Safe to remove', d.detail.text())
+                eject.assert_not_called()
+
+    def test_already_added_requires_manual_eject(self):
+        self.album('Example', 3)
+        self.dest.mkdir()
+        (self.dest / 'Example').mkdir()
+        for f in (self.drive / 'Example').glob('*.mp3'):
+            (self.dest / 'Example' / f.name).write_bytes(f.read_bytes())
+        device = SimpleNamespace(root=self.drive, label='Test')
+        with patch('sk_import_ui.prepare', return_value=(device,)), \
+                patch('sk_import_ui.eject') as eject:
+            d = self.open()
+            self.assertTrue(d.release.isVisible())
+            eject.assert_not_called()
+            d.release.click()
+            self.wait()
+            self.assertIn('Safe to remove USB', d.detail.text())
+            eject.assert_called_once_with(device)
+
+    def test_keyboard_enter_and_keypad_enter_only_confirm_focused_action(self):
+        self.album('Example', 3)
+        d = self.open()
+        self.assertIs(d.focusWidget(), d.add)
+        self.assertFalse(self.dest.exists())
+        QTest.keyClick(d.add, Qt.Key.Key_Return)
+        self.wait()
+        self.assertEqual(d.headline.text(), '1 album added')
+        self.assertIs(d.focusWidget(), d.cancel)
+        self.album('Next', 2)
+        d.retry.setFocus()
+        QTest.keyClick(d.retry, Qt.Key.Key_Enter, Qt.KeyboardModifier.KeypadModifier)
+        self.wait()
+        self.assertEqual(d.headline.text(), '2 albums found')
+        self.assertEqual(d.plan.skipped, 1)
+        self.assertIs(d.focusWidget(), d.add)
+        QTest.keyClick(d.add, Qt.Key.Key_Enter, Qt.KeyboardModifier.KeypadModifier)
+        self.wait()
+        self.assertEqual(len(scan([self.dest])), 2)
+        QTest.keyClick(d.cancel, Qt.Key.Key_Return)
+        self.assertFalse(d.isVisible())
+
+    def test_space_selects_missing_cover_without_copying(self):
+        self.album('No cover', 8, False)
+        d = self.open()
+        self.assertIs(d.focusWidget(), d.listing)
+        QTest.keyClick(d.listing, Qt.Key.Key_Space)
+        self.assertTrue(d.add.isEnabled())
+        QTest.keyClick(d.listing, Qt.Key.Key_Return)
+        self.assertIs(d.focusWidget(), d.add)
+        self.assertFalse(self.dest.exists())
+        QTest.keyClick(d.add, Qt.Key.Key_Escape)
+        self.assertFalse(self.dest.exists())
 
     def test_drive_disconnected_choose_folder_then_decline(self):
         self.album('Album', 3)

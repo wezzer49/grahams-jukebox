@@ -112,10 +112,11 @@ class FlipbookTests(unittest.TestCase):
         self.digits("0502")
         self.assertEqual((box.mode, box.focus, box.row, box.digits), ("full", 4, 1, "0502"))
         QTest.keyClick(box, K.Key_Enter, PAD)
-        self.assertEqual((box.mode, box.current), ("grid", (4, 1)))
+        self.assertEqual((box.mode, box.current, box.digits), ("full", (4, 1), "05"))
         self.assertEqual(box.motion.flight, 4)
         self.assertTrue(box.motion.timer.isActive())
         # A full-album turn advances one album and updates the entered code.
+        QTest.keyClick(box, K.Key_C)
         self.digits("10")
         self.turn(NEXT)
         self.assertEqual((box.focus, box.digits), (0, "01"))

@@ -224,7 +224,13 @@ def discover(sources, destination, *, libraries=(), cancelled=lambda: False, pro
         raise RuntimeError(f'Cannot read music. Check the drive and scan again. {exc}') from exc
 
 
-def _copy(album, directory, checkpoint):
+def _copy(album, directory, checkpoint, written):
+    def write(block):
+        n = stream.write(block)
+        if n != len(block):
+            raise OSError('Incomplete write to the jukebox.')
+        written(n)
+
     # Anchor all writes to the verified Linux directory even if its path is swapped.
     destination = Path('/proc/self/fd') / str(directory)
     # Keep incomplete copies hidden from the player. Each finished folder appears at once.
@@ -232,14 +238,14 @@ def _copy(album, directory, checkpoint):
         staging = Path(temporary)
         for file in album._files:
             with (staging / file.path.name).open('xb') as stream:
-                file.read(stream.write, checkpoint)
+                file.read(write, checkpoint)
                 stream.flush()
                 os.fsync(stream.fileno())
         if album.cover:
             if album.cover.filename not in ('cover.jpg', 'cover.png', 'cover.bmp', 'cover.webp'):
                 raise OSError('Invalid cover filename.')
             with (staging / album.cover.filename).open('xb') as stream:
-                stream.write(album.cover.data)
+                write(album.cover.data)
                 stream.flush()
                 os.fsync(stream.fileno())
         checkpoint()
@@ -252,7 +258,8 @@ def _copy(album, directory, checkpoint):
         staging.rename(target)
 
 
-def import_albums(plan, *, cancelled=lambda: False, progress=lambda text: None):
+def import_albums(plan, *, cancelled=lambda: False, progress=lambda text: None,
+                  transferred=lambda done, total: None):
     """Import confirmed albums. Cancelling keeps only complete albums."""
     def checkpoint():
         _check(cancelled)
@@ -276,10 +283,19 @@ def import_albums(plan, *, cancelled=lambda: False, progress=lambda text: None):
                 raise
             except (OSError, ValueError) as exc:
                 errors.append(f'{album.title} — {exc}')
+        total = sum(a.size for a in pending)
+        done = 0
+
+        def written(amount):
+            nonlocal done
+            done += amount
+            transferred(done, total)
+
         if pending:
             checkpoint()
+            transferred(0, total)
             anchor = next(p for p in (destination, *destination.parents) if p.exists())
-            if sum(a.size for a in pending) > shutil.disk_usage(anchor).free:
+            if total > shutil.disk_usage(anchor).free:
                 raise RuntimeError('Not enough free space on the jukebox. Choose fewer albums.')
             destination.mkdir(parents=True, exist_ok=True)
         for i, album in enumerate(pending, 1):
@@ -287,7 +303,7 @@ def import_albums(plan, *, cancelled=lambda: False, progress=lambda text: None):
             checkpoint()
             try:
                 with open_directory(destination) as directory:
-                    _copy(album, directory, checkpoint)
+                    _copy(album, directory, checkpoint, written)
                 added += 1
             except InterruptedError:
                 raise

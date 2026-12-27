@@ -135,6 +135,23 @@ class ImportTests(unittest.TestCase):
             self.write('Different title/1.opus', b'hello', self.dest)
             self.assertEqual(import_albums(plan), Result(skipped=1))
 
+    def test_progress_counts_written_blocks_and_cover_bytes_and_skips_duplicates(self):
+        self.write('Keep/song.wav', bytes(2 * 1024**2 + 101))
+        self.write('Skip/song.wav', b'already copied')
+        picture = QImage(48, 48, QImage.Format.Format_RGB32)
+        picture.fill(0xff0099)
+        self.assertTrue(picture.save(str(self.drive / 'Keep/cover.png')))
+        plan = self.preview()
+        self.write('Old/music.wav', b'already copied', self.dest)
+        events = []
+        result = import_albums(plan, transferred=lambda done, total: events.append((done, total)))
+        self.assertEqual(result, Result(added=1, skipped=1))
+        size = sum(p.stat().st_size for p in (self.dest / 'Keep').iterdir())
+        self.assertEqual(events[0], (0, size))
+        self.assertEqual(events[1], (1024**2, size))
+        self.assertEqual(events[-1], (size, size))
+        self.assertEqual(events, sorted(events))
+
     def test_cancel_during_scan_or_copy(self):
         self.write('Alpha/song.flac', b'first')
         self.write('Beta/song.flac', b'content')

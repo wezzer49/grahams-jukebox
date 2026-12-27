@@ -24,12 +24,19 @@ Use the setup wizard to teach the cabinet keys and choose Classic, Midnight, Vin
 
 Settings and the saved queue live in `$XDG_CONFIG_HOME/sk-jukebox-linux/`, normally `~/.config/sk-jukebox-linux/`.
 
+## Pick another track from the same album
+
+Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Tap **C** to return to the same album page. If you entered the number of an album on a different page, C takes you to a page showing that album. Holding C for two seconds clears the waiting queue.
+
 ## Import albums from a USB drive
 
 1. Put each album in its own folder, with numbered tracks and a cover such as `folder.jpg` or `cover.png`. Keep the album folders side by side. Extract any ZIP files first.
 2. Connect the drive and open it in the file manager if Linux has not mounted it. Open **Cog → Music → Scan for albums**. Use **Choose folder…** for a specific folder or a drive outside the standard mount locations.
 3. Review the covers and track counts. Clear any unwanted selections. If no usable image or embedded cover is found, the album starts unticked. Tick it to accept the record sleeve shown in the preview.
-4. Click **Add albums** with the selected count. Wait for the result before ejecting the drive in the file manager. The player stores the copies in its local `Music` folder and refreshes the library. Confirmed imports remain even if you cancel other settings.
+4. Press **Enter** on **Add** to copy the selection. Use **Tab** to move between controls and **Space** to tick or untick an album. The percentage measures bytes written, including the covers. **100%** means the copy is finished.
+5. Leave the drive connected while the player ejects it. Wait for **Safe to remove USB** and check the drive name before unplugging. If a file is in use, close it and choose **Retry eject**. For a single drive containing only existing albums, **Eject USB** is available without repeating the import.
+
+The player stores confirmed copies in its local `Music` folder and refreshes the library. Closing settings keeps them. Automatic eject uses Linux UDisks and requires a verified, single-volume USB mount. It never forces an unmount. With an unrecognised drive, missing system tools or a partial import, keep the drive connected until it has been safely unmounted.
 
 The scan skips identical sets of tracks, including renamed files. For FLAC with a valid stored audio checksum it also recognises the same audio after tag changes. Different files sharing an album title start unticked so you can decide whether to keep another edition. Different encodings with different titles may still appear as new albums.
 

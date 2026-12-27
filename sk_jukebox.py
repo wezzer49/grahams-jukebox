@@ -403,9 +403,22 @@ class Jukebox(Display, QWidget):
                 self.notice('Finish entering the track number')
                 return
             i = self.focus
-            self.add([(i, j) for j in range(len(self.albums[i].tracks))]
-                     if self.row == -1 else [(i, self.row)])
-            self.grid()
+            if self.row == -1:
+                self.add([(i, j) for j in range(len(self.albums[i].tracks))])
+                self.grid()
+            else:
+                self.choose((i, self.row))
+
+    def choose(self, song):
+        """Keep the album and highlight while accepting a fresh track number."""
+        i, j = song
+        if self.mode != 'full' or self.focus != i:
+            return
+        self.invalid = ''
+        self.row = j
+        self.digits = self.number(i)
+        self.browsing_track = False
+        self.add([song])
 
     def add(self, songs):
         if not songs:

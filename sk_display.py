@@ -371,10 +371,6 @@ class Display:
             self.text(Box(1092, bottom - 44, 153, 34), f'{start + 1}–{start + capacity} of {len(album.tracks)}',
                       17, False, RIGHT, self.skin.muted)
 
-    def choose(self, song):
-        self.add([song])
-        self.grid()
-
     def all_tracks(self):
         self.invalid = ''
         self.digits, self.row = self.number(self.focus), -1

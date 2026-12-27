@@ -50,6 +50,8 @@ class QueueTests(unittest.TestCase):
 
     def request(self, *codes):
         for code in codes:
+            if self.box.mode == "full":
+                QTest.keyClick(self.box, CLEAR)
             QTest.keyClicks(self.box, code)
             QTest.keyClick(self.box, K.Key_Return)
 
@@ -84,6 +86,7 @@ class QueueTests(unittest.TestCase):
     def check_request_priority(self, advance):
         b = self.box
         self.request("0101", "0401")
+        QTest.keyClick(b, CLEAR)
         QTest.keyClicks(b, "07")  # Browse a different album during playback.
         self.assertEqual(b.focus, 6)
         for expected in ((3, 0), (3, 1), (3, 2), None):
@@ -110,6 +113,7 @@ class QueueTests(unittest.TestCase):
     def test_learned_clear_taps_cancel_input_and_holds_clear_only_waiting_songs(self):
         b = self.box
         self.request("0101", "0302", "0403")
+        QTest.keyClick(b, CLEAR)
         QTest.keyClicks(b, "02")
         self.assertEqual(b.digits, "02")
         QTest.keyClick(b, CLEAR)
