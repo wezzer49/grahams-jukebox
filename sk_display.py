@@ -354,13 +354,17 @@ class Display:
         self.selection_display(Box(830, 18, 422, 43), 25)
         self.line(638, 68, 1252, 68)
         capacity = int((bottom - 126) / 33)
-        start = min(max(0, self.row - capacity // 2), max(0, len(album.tracks) - capacity))
-        for n, track in enumerate(album.tracks[start:start + capacity]):
-            j = start + n
-            rect = Box(638, 76 + 33 * n, 614, 33)
+        start, end, shift = self.track_scroll.rows(len(album.tracks), capacity, 33, self.row)
+        viewport = Box(638, 76, 614, capacity * 33)
+        self.p.save()
+        self.p.setClipRect(viewport)
+        for j in range(start, end):
+            track = album.tracks[j]
+            rect = Box(638, 76 + 33 * (j - start) - shift, 614, 33)
             self.track_line(rect, str(j + 1).zfill(self.width_track(i)), track.title,
                             self.row == j, self.current == (i, j), 65)
-            self.hit(rect, lambda _, s=(i, j): self.choose(s))
+            self.hit(rect.intersected(viewport), lambda _, s=(i, j): self.choose(s))
+        self.p.restore()
         paged = len(album.tracks) > capacity
         if self.config['whole']:
             rect = Box(638, bottom - 44, 449 if paged else 614, 34)
@@ -368,7 +372,7 @@ class Display:
             self.hit(rect, lambda _: self.all_tracks())
         if paged:
             # Keep the range visible without crowding the album and track fields.
-            self.text(Box(1092, bottom - 44, 153, 34), f'{start + 1}–{start + capacity} of {len(album.tracks)}',
+            self.text(Box(1092, bottom - 44, 153, 34), f'{start + 1}–{end} of {len(album.tracks)}',
                       17, False, RIGHT, self.skin.muted)
 
     def all_tracks(self):

@@ -25,6 +25,7 @@ from sk_library import next_on_album, scan
 from sk_options import Options
 from sk_import_ui import mounted_media
 from sk_routing import AudioRoute
+from sk_scroll import TrackScroll
 
 K = Qt.Key
 
@@ -88,6 +89,7 @@ class Jukebox(Display, QWidget):
         self.route.warning.connect(self.notice)
         self.route.configure(self.config)
         self.motion = Motion(self)
+        self.track_scroll = TrackScroll()
         self.theme_preview = None
         self.settings_button = SettingsButton(self)
         self.hold_zero = QTimer(self)
@@ -231,6 +233,16 @@ class Jukebox(Display, QWidget):
             self.update()
         if self.spotify:
             return
+        if self.mode == 'full' and self.track_scroll.limit:
+            if (self.browsing_track or len(self.digits) > self.width_album or
+                    self.motion.timer.isActive() or self.hold_clear.isActive() or
+                    not self.isVisible() or self.isMinimized() or QApplication.mouseButtons() or
+                    QApplication.activeModalWidget() or QApplication.activePopupWidget()):
+                self.track_scroll.pause()
+            elif self.track_scroll.step(time.monotonic()):
+                scale, left, top = self.transform_values()
+                x = int(left + 630 * scale)
+                self.update(x, 0, self.width() - x, int(top + (self.logical_height - 182) * scale))
         if self.mode == 'saver':
             self.update()
         elif self.current and not self.audio.paused and not self.motion.timer.isActive():
@@ -273,6 +285,7 @@ class Jukebox(Display, QWidget):
         self.update()
 
     def full(self, i):
+        self.track_scroll = TrackScroll()
         self.invalid = ''
         self.browsing_track = False
         self.mode, self.focus, self.digits, self.row = 'full', i, self.number(i), 0
@@ -320,6 +333,7 @@ class Jukebox(Display, QWidget):
             if self.mode == 'full':
                 self.digits = self.number(self.focus)
                 self.browsing_track = True
+                self.track_scroll.pause(anchor=True)
                 size = len(self.albums[self.focus].tracks)
             elif self.mode == 'singles':
                 size = len(self.songs)
@@ -362,6 +376,7 @@ class Jukebox(Display, QWidget):
                     self.notice(self.invalid)
                     return
                 self.row = track - 1
+                self.track_scroll.pause(anchor=True)
                 if self.config['auto']:
                     self.select()
         self.update()
@@ -376,6 +391,7 @@ class Jukebox(Display, QWidget):
                 self.grid()
             self.digits = remain
             self.row = 0
+            self.track_scroll.pause(anchor=True)
         else:
             self.grid()
         self.update()
@@ -416,6 +432,7 @@ class Jukebox(Display, QWidget):
             return
         self.invalid = ''
         self.row = j
+        self.track_scroll.pause(anchor=True)
         self.digits = self.number(i)
         self.browsing_track = False
         self.add([song])
@@ -787,6 +804,7 @@ class Jukebox(Display, QWidget):
         return None
 
     def keyPressEvent(self, event):
+        self.track_scroll.pause()
         self.greeting.cancel()
         key = event.key()
         if self.spotify and key == K.Key_V and event.modifiers() == Qt.KeyboardModifier.ControlModifier:
@@ -868,6 +886,7 @@ class Jukebox(Display, QWidget):
         super().focusOutEvent(event)
 
     def mousePressEvent(self, event):
+        self.track_scroll.pause()
         self.greeting.cancel()
         if self.mode == 'saver':
             self.grid()
@@ -899,6 +918,7 @@ class Jukebox(Display, QWidget):
                     break
 
     def mouseMoveEvent(self, event):
+        self.track_scroll.pause()
         point = self.map_point(event.position())
         hand = any(r.contains(point) for r, _ in self.regions)
         self.setCursor(Qt.CursorShape.PointingHandCursor if hand else Qt.CursorShape.ArrowCursor)

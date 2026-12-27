@@ -216,8 +216,9 @@ def spread(view, height, extension):
     available = height-78-bottom
     line = min(47, max(27, math.floor(available / count)))
     cap = min(count, int(available / line))
-    start = min(max(0, view.row-cap//2), count-cap)
-    subtitle = f'{start+1}–{start+cap} OF {count}' if count > cap else f'{count} TRACK' + ('S' if count != 1 else '')
+    start, end, shift = view.track_scroll.rows(count, cap, line, view.row)
+    viewport = Box(x, 72, w, cap*line)
+    subtitle = f'{start+1}–{end} OF {count}' if count > cap else f'{count} TRACK' + ('S' if count != 1 else '')
     label(p, Box(x+300, 17, w-300, 38), subtitle, 16, FAINT, align=RIGHT, mono=True, spacing=.7)
     p.fillRect(Box(x, 63, w, 2), QColor(INK))
 
@@ -236,12 +237,15 @@ def spread(view, height, extension):
         num = str(j+1).zfill(view.width_track(i))
         label(p, Box(x+15, y, 72, size), num, 18, LAMP if selected else FAINT, mono=True)
         label(p, Box(x+76, y, w-81, size), title, min(23, size-5), color, selected or active or j == -1)
-        view.hit(rect.translated(LEFT_EDGE, TOP),
+        hit = rect if j == -1 else rect.intersected(viewport)
+        view.hit(hit.translated(LEFT_EDGE, TOP),
                  play_album if j == -1 else (lambda _, s=(i,j): view.choose(s)))
 
-    for index in range(cap):
-        j = index+start
-        row(j, album.tracks[j].title, 72 + index*line, line)
+    p.save()
+    p.setClipRect(viewport)
+    for j in range(start, end):
+        row(j, album.tracks[j].title, 72 + (j-start)*line - shift, line)
+    p.restore()
     if view.config['whole']:
         row(-1, 'Start album (up to 3 waiting)', height-51, 36)
 

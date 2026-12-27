@@ -24,6 +24,10 @@ Use the setup wizard to teach the cabinet keys and choose Classic, Midnight, Vin
 
 Settings and the saved queue live in `$XDG_CONFIG_HOME/sk-jukebox-linux/`, normally `~/.config/sk-jukebox-linux/`.
 
+## Browse long track lists
+
+Open an album and leave the controls idle. A list that extends beyond the screen scrolls down, pauses at the end, then returns to the top. Short lists stay still. Use the arrows or type the track number to take control. The scrolling itself never picks a song.
+
 ## Pick another track from the same album
 
 Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Tap **C** to return to the same album page. If you entered the number of an album on a different page, C takes you to a page showing that album. Holding C for two seconds clears the waiting queue.
