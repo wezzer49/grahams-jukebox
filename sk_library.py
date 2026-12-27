@@ -33,17 +33,6 @@ class Album:
         return match.groups() if match else (self.title, "")
 
 
-def next_on_album(albums, current, bad):
-    """Find the next playable track without crossing the album boundary."""
-    if current is None:
-        return None
-    album, track = current
-    for n in range(track + 1, len(albums[album].tracks)):
-        if (album, n) not in bad:
-            return album, n
-    return None
-
-
 AUDIO = {".mp3", ".flac", ".ogg", ".oga", ".opus", ".wav", ".m4a", ".aac",
          ".wma", ".aif", ".aiff", ".weba"}
 _SKIP = {"$recycle.bin", "system volume information", "lost+found"}

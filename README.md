@@ -44,11 +44,11 @@ Open an album and leave the controls idle for two seconds. A list that extends b
 
 At **Select album and track**, type the album number, then the track number. Pressing the tick alone on the album grid shows a number-key hint for three seconds. Typing dismisses it immediately.
 
-Your digits appear beside **Track listing**. Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Each tap of **C** erases one typed digit. With **014** entered, tap C to get **01**, then **0**, then a blank track field. One more tap returns to the same album page. Hold **C** for two seconds to skip the current song. A hold leaves any digits you are typing in place.
+Your digits appear beside **Track listing**. Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Each tap of **C** erases one typed digit. With **14** entered, tap C to get **1**, then tap again to clear the track field. One more tap returns to the same album page. Hold **C** for two seconds to skip the current song. A hold leaves any digits you are typing in place.
 
 The square **0–9** keys say **Choose album** on the grid and **Choose track** inside an album. Press **O** or click the cog for settings. Use the two round arrow buttons in the footer to turn pages. The square red tick means **Select**. The dark **C** key shows **Cancel / Return**. Hold it to skip the current song. To remove a song, open the queue with **L**, highlight the song and press **Enter**.
 
-**000 Start album** starts at track one and leaves the queue unchanged. **00** followed by the tick works too. With no requests, it plays through the last track and stops. If someone requests a song, that request plays next and ends album playback.
+Choose individual tracks starting at **01**. When the last requested song ends, playback stops.
 
 In Flipbook, selecting a song sends the disc from the sleeve to the player if it starts straight away, or to its numbered position in **Up Next** if it has to wait. A new request reveals its group for five seconds before the display cycles on.
 
@@ -82,7 +82,7 @@ The scan skips identical sets of tracks, including renamed files. For FLAC with 
 | Options | O or F12 |
 | Full screen | F11 |
 
-Use three digits for the album and three for the track. For album **001** and track **007**, press **001**, then **007**, then the tick. Album **800** uses **800**. Numbers expand if a collection or album exceeds 999 entries.
+Use three digits for the album and two for the track. For album **001** and track **07**, press **001**, then **07**, then the tick. Follow the numbers on screen for libraries over 999 albums or albums with more than 99 tracks.
 
 ## Cabinet setup
 

@@ -217,8 +217,7 @@ def spread(view, height, extension):
     x, w = SPINE+51, SPINE-87
     label(p, Box(x, 17, 188, 38), 'Track listing', 29, INK, spacing=-.7)
     view.selection_display(Box(x+190, 17, 108, 38), 26, '#b43814')
-    bottom = 54 if view.config['whole'] else 13
-    available = height-78-bottom
+    available = height-78-13
     line = min(47, max(27, math.floor(available / count)))
     cap = min(count, int(available / line))
     start, end, shift = view.track_scroll.rows(count, cap, line, view.row)
@@ -226,9 +225,6 @@ def spread(view, height, extension):
     subtitle = f'{start+1}–{end} OF {count}' if count > cap else f'{count} TRACK' + ('S' if count != 1 else '')
     label(p, Box(x+300, 17, w-300, 38), subtitle, 16, FAINT, align=RIGHT, mono=True, spacing=.7)
     p.fillRect(Box(x, 63, w, 2), QColor(INK))
-
-    def play_album(_):
-        view.all_tracks()
 
     def row(j, title, y, size):
         selected, active = view.row == j, view.current == (i, j)
@@ -241,18 +237,15 @@ def spread(view, height, extension):
             p.fillRect(Box(x, y+size-1, w, 1), QColor('#d4cebc'))
         num = str(j+1).zfill(view.width_track(i))
         label(p, Box(x+15, y, 72, size), num, 18, LAMP if selected else FAINT, mono=True)
-        label(p, Box(x+76, y, w-81, size), title, min(23, size-5), color, selected or active or j == -1)
-        hit = rect if j == -1 else rect.intersected(viewport)
-        view.hit(hit.translated(LEFT_EDGE, TOP),
-                 play_album if j == -1 else (lambda _, s=(i,j): view.choose(s)))
+        label(p, Box(x+76, y, w-81, size), title, min(23, size-5), color, selected or active)
+        hit = rect.intersected(viewport)
+        view.hit(hit.translated(LEFT_EDGE, TOP), lambda _, s=(i, j): view.choose(s))
 
     p.save()
     p.setClipRect(viewport)
     for j in range(start, end):
         row(j, album.tracks[j].title, 72 + (j-start)*line - shift, line)
     p.restore()
-    if view.config['whole']:
-        row(-1, view.start_album_label, height-51, 36)
 
 
 def queue_pages(view, height):
@@ -466,13 +459,7 @@ def deck(view, h, status, motion=None):
             group.append((i, j, box.x(), box.y(), title))
 
     if not view.queue:
-        following = view.following_track
-        if following:
-            i, j = following
-            label(p, Box(986, y+45, 268, 25), 'Next on this album', 17, GREY, False)
-            up_next(Box(986, y+72, 268, 31), i, j, 20, True)
-        else:
-            label(p, Box(986, y+49, 268, 38), 'Queue empty', 21, GREY, False)
+        label(p, Box(986, y+49, 268, 38), 'Queue empty', 21, GREY, False)
     for n, (i, j) in enumerate(view.queue[first:end]):
         label(p, Box(986, y+45+n*27, 38, 26), f'{first+n+1}.', 16, MINT, mono=True)
         up_next(Box(1024, y+45+n*27, 231, 26), i, j, 18, False)

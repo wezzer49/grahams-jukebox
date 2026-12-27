@@ -20,7 +20,7 @@ from sk_config import BASE, STATE, load, save
 from sk_display import Display, SettingsButton
 from sk_flipbook import Motion
 from sk_greeting import StartupGreeting
-from sk_library import fill_missing_artists, next_on_album, scan
+from sk_library import fill_missing_artists, scan
 from sk_options import Options
 from sk_import_ui import mounted_media
 from sk_routing import AudioRoute
@@ -69,9 +69,7 @@ class Jukebox(Display, QWidget):
         self.audio.finished.connect(self.advance)
         self.audio.failed.connect(self.failed)
         self.albums, self.songs, self.queue = [], [], []
-        self.bad = set()
         self.current = None
-        self.album_playback = False
         self.mode = 'grid'
         self.page = self.focus = self.row = 0
         self.browsing_track = False
@@ -154,11 +152,8 @@ class Jukebox(Display, QWidget):
         index = {self.path(song): song for song in self.songs}
         self.queue = [index[p] for p in waiting if p in index]
         self.current = index.get(now)
-        if self.current is None:
-            self.album_playback = False
         if now and self.current is None:
             self.audio.stop()
-        self.bad.clear()
         self.page = self.focus = 0
         self.grid()
         self.cover.cache_clear()
@@ -336,7 +331,7 @@ class Jukebox(Display, QWidget):
             suffix = self.digits[w:]
             if len(suffix) == self.width_track(self.focus):
                 track = int(suffix)
-                if track > len(self.albums[self.focus].tracks) or (not track and not self.config['whole']):
+                if not 1 <= track <= len(self.albums[self.focus].tracks):
                     self.digits = self.number(self.focus)
                     self.invalid = 'Invalid Song'
                     self.notice(self.invalid)
@@ -381,17 +376,10 @@ class Jukebox(Display, QWidget):
         elif self.mode == 'full':
             i = self.focus
             suffix = self.digits[self.width_album:]
-            # Confirm the original 00 shortcut only with the tick. While
-            # typing, both zeroes may still be the beginning of 001–009.
-            shortcut = suffix == '00' and self.config['whole']
-            if suffix and len(suffix) < self.width_track(i) and not shortcut:
+            if suffix and len(suffix) < self.width_track(i):
                 self.notice('Finish entering the track number')
                 return
-            if self.row == -1 or shortcut:
-                self.grid()
-                self.advance(start_album=i)
-            else:
-                self.choose((i, self.row))
+            self.choose((i, self.row))
 
     def choose(self, song):
         """Keep the album and highlight while accepting a fresh track number."""
@@ -456,34 +444,17 @@ class Jukebox(Display, QWidget):
 
     def failed(self, reason):
         if self.current:
-            self.bad.add(self.current)
             self.notice(f'Could not play {self.code(self.current)}. {reason}', 5)
             self.advance()
 
-    @property
-    def following_track(self):
-        """Only an explicit Start album selection can continue without a request."""
-        if self.album_playback and not self.queue:
-            return next_on_album(self.albums, self.current, self.bad)
-        return None
-
-    def advance(self, *, start_album=None):
+    def advance(self):
         self.skip_target = None  # A held button must never skip the new track as well.
         self.greeting.cancel()
-        if start_album is not None:
-            # Start album begins playback without consuming a request or reserving places.
-            self.album_playback = True
-            self.message = ''
-            self.current = (start_album, 0)
-        elif self.queue:
-            # Once a request takes over, stop after the final requested song.
-            self.album_playback = False
+        if self.queue:
             self.motion.dequeue(0)
             self.current = self.queue.pop(0)
         else:
-            self.current = self.following_track
-            if self.current is None:
-                self.album_playback = False
+            self.current = None
         if self.mode == 'queue':
             self.row = max(0, min(self.row, len(self.queue) - 1))
         self.motion.load(self)

@@ -123,7 +123,7 @@ class Display:
         return max(3, len(str(len(self.albums))))
 
     def width_track(self, i):
-        return max(3, len(str(len(self.albums[i].tracks))))
+        return max(2, len(str(len(self.albums[i].tracks))))
 
     def number(self, i):
         return str(i + 1).zfill(self.width_album)
@@ -387,20 +387,9 @@ class Display:
                             self.row == j, self.current == (i, j), 65)
             self.hit(rect.intersected(viewport), lambda _, s=(i, j): self.choose(s))
         self.p.restore()
-        paged = len(album.tracks) > capacity
-        if self.config['whole']:
-            rect = Box(638, bottom - 44, 449 if paged else 614, 34)
-            self.track_line(rect, '0' * self.width_track(i), self.start_album_label, self.row == -1, False, 65)
-            self.hit(rect, lambda _: self.all_tracks())
-        if paged:
-            # Keep the range visible beside Start album.
+        if len(album.tracks) > capacity:
             self.text(Box(1092, bottom - 44, 153, 34), f'{start + 1}–{end} of {len(album.tracks)}',
                       17, False, RIGHT, self.skin.muted)
-
-    def all_tracks(self):
-        self.invalid = ''
-        self.digits, self.row = self.number(self.focus), -1
-        self.select()
 
     def track_line(self, rect, number, name, selected, active, width):
         if selected:
@@ -489,13 +478,7 @@ class Display:
             return 'Choose a music folder in Options'
         if self.mode != 'full' or len(self.track_entry()) < self.width_track(self.focus):
             return 'Select album and track'
-        if self.row == -1:
-            return 'Start album'
         return self.albums[self.focus].tracks[self.row].title
-
-    @property
-    def start_album_label(self):
-        return 'Start album'
 
     def footer(self, y):
         skin = self.skin

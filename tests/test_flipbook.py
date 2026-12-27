@@ -104,8 +104,8 @@ class FlipbookTests(unittest.TestCase):
     def test_number_entry_during_turn_and_queue_during_disc_flight(self):
         box = self.box
         self.turn(NEXT)
-        self.digits("005002")
-        self.assertEqual((box.mode, box.focus, box.row, box.digits), ("full", 4, 1, "005002"))
+        self.digits("00502")
+        self.assertEqual((box.mode, box.focus, box.row, box.digits), ("full", 4, 1, "00502"))
         QTest.keyClick(box, K.Key_Enter, PAD)
         self.assertEqual((box.mode, box.current, box.digits), ("full", (4, 1), "005"))
         self.assertEqual(box.motion.flight, 4)
@@ -117,7 +117,7 @@ class FlipbookTests(unittest.TestCase):
         self.assertEqual((box.focus, box.digits), (0, "001"))
         self.repeat(PREVIOUS)
         self.assertEqual((box.focus, box.digits), (9, "010"))
-        self.digits("003")
+        self.digits("03")
         QTest.keyClick(box, K.Key_Enter, PAD)
         self.assertEqual((box.current, box.queue), ((4, 1), [(9, 2)]))
         self.wait(lambda: box.audio.position > 75)
@@ -167,7 +167,7 @@ class FlipbookTests(unittest.TestCase):
             self.assertEqual(box.visible, [0])
             self.assertIsNone(box.current)
         self.assertFalse(box.grab().isNull())
-        self.digits("001001")
+        self.digits("00101")
         QTest.keyClick(box, K.Key_Enter, PAD)
         self.assertEqual(box.current, (0, 0))
         self.settled()
@@ -193,7 +193,7 @@ class FlipbookTests(unittest.TestCase):
         self.settled()
         self.assertEqual(self.box.page, 2)
 
-    def test_click_whole_album_from_one_album_spread(self):
+    def test_click_below_short_track_list_does_not_start_playback(self):
         box = self.box
         for n in range(3):
             copyfile(box.path((0, n)), self.music / f"{n+1:02} - Song {n}.mp3")
@@ -205,9 +205,13 @@ class FlipbookTests(unittest.TestCase):
         self.assertEqual(box.mode, "full")
         self.assertIsNone(box.current)
         self.click(869, 790)
+        self.assertIsNone(box.current)
+        self.assertFalse(box.queue)
+        self.assertEqual(box.mode, "full")
+        self.click(900, 110)
         self.assertEqual(box.current, (0, 0))
         self.assertFalse(box.queue)
-        self.assertEqual(box.mode, "grid")
+        self.assertEqual(box.mode, "full")
 
     def click(self, x, y):
         from PySide6.QtCore import QPoint

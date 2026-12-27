@@ -52,7 +52,7 @@ class AlbumScrollTests(unittest.TestCase):
             for n in range(count):
                 (root / folder / f'{n+1:02} - Item {n+1}.wav').touch()
         config, _ = defaults()
-        config.update(roots=[str(root)], demo=False, usb=False, auto=False, whole=True, fullscreen=False)
+        config.update(roots=[str(root)], demo=False, usb=False, auto=False, fullscreen=False)
         state = root / 'settings.json'
         save(state, config)
         self.box = b = Jukebox(state, silent=True)
@@ -111,7 +111,7 @@ class AlbumScrollTests(unittest.TestCase):
             QTest.keyClicks(b, digits)
             QTest.keyClick(b, K.Key_Return)
 
-        pick('001')
+        pick('01')
         start = location(100.24)
         halfway = location(100.54)
         end = location(100.839)
@@ -124,7 +124,7 @@ class AlbumScrollTests(unittest.TestCase):
         b.grab()
         for index in range(10):
             at = self.now
-            pick(f'{index+2:03}')
+            pick(f'{index+2:02}')
             halfway = location(at+.54)
             end = location(at+.839)
             self.assertEqual(b.motion.queue_first, index//3*3)
@@ -248,15 +248,14 @@ class AlbumScrollTests(unittest.TestCase):
         for before, after in zip(rows(end), rows(end + 3)):
             self.assertNotEqual(before, after)
 
-    def test_following_album_track_only_appears_for_explicit_album_playback(self):
+    def test_following_album_track_only_appears_if_queued(self):
         b = self.box
         b.config['theme'] = 'flipbook'
         b.current = (0, 0)
         b.albums[0].tracks[1].title = 'Long following track ' * 5
         b.grab()
         self.assertFalse(b.motion.title_group)
-        with patch.object(b.audio, 'play'):
-            b.advance(start_album=0)
+        b.queue = [(0, 1)]
         b.grab()
         self.assertEqual(len(b.motion.title_group), 1)
         b.queue = [(1, 0)]
@@ -298,7 +297,7 @@ class AlbumScrollTests(unittest.TestCase):
         self.advance(.05)
         self.assertGreater(scroll.offset, 0.)
 
-    def test_moving_rows_match_clicks_and_whole_album_stays_fixed(self):
+    def test_moving_rows_match_clicks_through_last_track(self):
         b = self.box
         for theme in THEMES:
             with self.subTest(theme=theme):
@@ -318,9 +317,8 @@ class AlbumScrollTests(unittest.TestCase):
                     QTest.mouseClick(b, Qt.MouseButton.LeftButton, pos=QPoint(820, top+capacity*line-5))
                     add.assert_called_once_with([(0, count-1)])
                 b.grab()
-                with patch.object(b, 'all_tracks') as whole:
-                    QTest.mouseClick(b, Qt.MouseButton.LeftButton, pos=QPoint(820, 485 if theme == 'flipbook' else 510))
-                    whole.assert_called_once_with()
+                self.assertEqual((b.mode, b.row, b.digits), ('full', count-1, '001'))
+                self.assertEqual(b._body_hits, capacity + 1)  # Rows and the album cover only.
 
     def test_pointer_pauses_and_manual_input_anchors_the_list(self):
         b = self.box
@@ -337,9 +335,9 @@ class AlbumScrollTests(unittest.TestCase):
         b.grab()
         self.advance(10)
         self.assertEqual((scroll.offset, b.row), (0, 1))
-        QTest.keyClicks(b, '04')
+        QTest.keyClicks(b, '4')
         self.advance(10)
-        self.assertEqual((scroll.offset, b.digits), (0, '00104'))
+        self.assertEqual((scroll.offset, b.digits), (0, '0014'))
         QTest.keyClick(b, K.Key_0)
         b.grab()
         self.advance(10)

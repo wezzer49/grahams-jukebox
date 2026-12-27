@@ -122,7 +122,7 @@ class AlbumBrowserTests(unittest.TestCase):
             b.albums.extend([album] * 200)
             b.albums[-1] = Album('Band', 'Extra', album.tracks * 1000)
             self.assertEqual(b.code((999, 999)), '10001000')
-            self.assertEqual(b.code((0, 0)), '0001001')
+            self.assertEqual(b.code((0, 0)), '000101')
 
     def test_flat_album_folder_does_not_display_placeholder_artist(self):
         self.albums[0].artist = 'Various'
@@ -150,8 +150,11 @@ class AlbumBrowserTests(unittest.TestCase):
                 self.assertEqual((box.mode, box.focus, box.digits), ('full', 2, '003'))
                 labels = self.paint()
                 self.assertIn('Hidden song', labels)
-                self.assertIn('001', labels)
-                self.assertIn('000', labels)
+                self.assertIn('01', labels)
+                self.assertNotIn('00', labels)
+                self.assertNotIn('Start album', labels)
+                # Only the cover and the single numbered track are clickable.
+                self.assertEqual(box._body_hits, 2)
                 QTest.keyClick(box, Qt.Key.Key_C)
                 QTest.keyClick(box, Qt.Key.Key_Slash)
                 QTest.keyClick(box, Qt.Key.Key_H)
@@ -255,11 +258,12 @@ class AlbumBrowserTests(unittest.TestCase):
                 initial = self.paint()
                 self.assertIn('Select album and track', initial)
                 QTest.keyClicks(b, '00')
-                for code in (Qt.Key.Key_1, Qt.Key.Key_0, Qt.Key.Key_0, Qt.Key.Key_L):
+                for code in (Qt.Key.Key_1, Qt.Key.Key_0, Qt.Key.Key_1, Qt.Key.Key_L):
                     QTest.keyClick(b, code)
                     for warning in ('', 'Queue full · 10 waiting.'):
                         b.message = warning
-                        labels = self.paint()
+                        with patch.object(b, 'selection_display', wraps=b.selection_display) as entry:
+                            labels = self.paint()
                         for name in names:
                             self.assertEqual(labels[name], initial[name])
                         for hint in ('Press Enter to select', 'Back to albums', 'Return to albums'):
@@ -267,7 +271,7 @@ class AlbumBrowserTests(unittest.TestCase):
                         prompt = 'Choose track' if b.mode == 'full' else 'Choose album'
                         self.assertEqual(labels[prompt], initial['Choose album'])
                         if b.mode == 'full':
-                            self.assertIn('Select album and track', labels)
+                            ready = 'Hidden song' if b.track_entry() == '01' else 'Select album and track'
+                            self.assertIn(ready, labels)
                             self.assertIn('Track listing', labels)
-                            if len(b.track_entry()) > 1:
-                                self.assertGreaterEqual(labels[b.track_entry()].left(), labels['Track listing'].right())
+                            self.assertGreaterEqual(entry.call_args.args[0].left(), labels['Track listing'].right())

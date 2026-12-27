@@ -187,14 +187,14 @@ class CabinetStartupTests(unittest.TestCase):
         self.assertEqual((box.mode, box.focus), ("full", 0))
         self.press(CLEAR)
         self.assertEqual((box.mode, box.digits), ("grid", ""))
-        self.press(*(DIGITS[d] for d in "001002"), SELECT)
+        self.press(*(DIGITS[d] for d in "00102"), SELECT)
         self.wait(lambda: box.audio.position > 0)
         self.assertEqual(box.current, (0, 1))
         self.assertEqual((box.mode, box.digits), ("full", "001"))
-        self.press(*(DIGITS[d] for d in "003"), SELECT)
+        self.press(*(DIGITS[d] for d in "03"), SELECT)
         self.assertEqual(box.queue, [(0, 2)])
         # The learned Clear key removes one track digit per tap.
-        for entry in ("0", "00", "001"):
+        for entry in ("0", "01"):
             with self.subTest(entry=entry):
                 self.press(*(DIGITS[d] for d in entry))
                 self.assertEqual(box.digits, "001" + entry)
@@ -202,7 +202,7 @@ class CabinetStartupTests(unittest.TestCase):
                     self.press(CLEAR)
                     self.assertEqual((box.mode, box.focus, box.digits), ("full", 0, "001" + entry[:remaining]))
                 self.assertEqual((box.current, box.queue), ((0, 1), [(0, 2)]))
-        self.press(CLEAR, *(DIGITS[d] for d in "002003"), SELECT)
+        self.press(CLEAR, *(DIGITS[d] for d in "00203"), SELECT)
         self.assertEqual(box.queue, [(0, 2), (1, 2)])
         self.network.current.assert_called_once_with()
         self.network.scan.assert_not_called()

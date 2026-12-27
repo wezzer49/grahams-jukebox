@@ -315,14 +315,14 @@ class SetupTests(unittest.TestCase):
         self.addCleanup(self.close, box)
         box.show()
         self.wait(lambda: not box.worker)
-        self.press(K.Key_N, K.Key_N, K.Key_E, K.Key_N, K.Key_N, K.Key_E, K.Key_X)  # 001001
+        self.press(K.Key_N, K.Key_N, K.Key_E, K.Key_N, K.Key_E, K.Key_X)  # 00101
         self.assertEqual(box.current, (0, 0))
         self.assertEqual((box.mode, box.digits), ('full', '001'))
-        self.press(K.Key_N, K.Key_N, K.Key_F, K.Key_X)  # Only track 002 and Select.
+        self.press(K.Key_N, K.Key_F, K.Key_X)  # Only track 02 and Select.
         self.assertEqual(box.queue, [(0, 1)])
-        self.press(K.Key_N, K.Key_N, K.Key_E, K.Key_Backspace)
-        self.assertEqual((box.mode, box.digits), ('full', '00100'))
-        self.press(K.Key_Backspace, K.Key_Backspace, K.Key_Backspace)
+        self.press(K.Key_N, K.Key_E, K.Key_Backspace)
+        self.assertEqual((box.mode, box.digits), ('full', '0010'))
+        self.press(K.Key_Backspace, K.Key_Backspace)
         self.assertEqual(box.mode, 'grid')
         self.assertFalse(box.digits)
         self.assertEqual(box.queue, [(0, 1)])

@@ -48,8 +48,6 @@ def defaults(path=None):
                   tags=yes('Directories', 'UseID3Tags', fallback=False),
                   # The old step only controlled overlap, not the number of covers.
                   page_size=4, queue_limit=DEFAULT_QUEUE_LIMIT,
-                  whole=yes('Display', 'DisplayAllTracks', fallback=False) or
-                        yes('Display', 'StillUseAllTracks', fallback=True),
                   auto=yes('General', 'AutoAccept', fallback=False),
                   duplicates=yes('General', 'AllowDupes', fallback=False),
                   fullscreen=not yes('Display', 'Windowed', fallback=True))

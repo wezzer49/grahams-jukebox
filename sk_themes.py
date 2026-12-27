@@ -22,7 +22,7 @@ class _Sample(Display):
     """A fixed moment in the demo catalogue, independent of the live player."""
 
     def __init__(self, theme):
-        self.config = dict(theme=theme, page_size=4, whole=True, queue_limit=DEFAULT_QUEUE_LIMIT)
+        self.config = dict(theme=theme, page_size=4, queue_limit=DEFAULT_QUEUE_LIMIT)
         self.page = self.row = 0
         self.mode = 'grid'
         self.digits = ''
@@ -31,7 +31,6 @@ class _Sample(Display):
         self.albums = _examples()
         self.focus = 0
         self.current = (0, 0) if self.albums else None
-        self.following_track = None
         self.queue = [(i, 0) for i in self.visible[1:]]
         self.audio = SimpleNamespace(
             position=86000, duration=211000, paused=False,
