@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Graham’s Jukebox</title>
+  <defs>
+    <linearGradient id="case" x1="0" x2="0.35" y1="0" y2="1">
+      <stop stop-color="#42464b"/>
+      <stop offset="0.52" stop-color="#181a1d"/>
+      <stop offset="1" stop-color="#090a0d"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" x2="0.5" y1="0" y2="1">
+      <stop stop-color="#ff665a"/>
+      <stop offset="0.45" stop-color="#f21c2c"/>
+      <stop offset="1" stop-color="#8f0019"/>
+    </linearGradient>
+    <linearGradient id="record" x1="0" y1="0.8" x2="1" y2="0.2">
+      <stop stop-color="#07080a"/>
+      <stop offset="0.35" stop-color="#17181c"/>
+      <stop offset="0.5" stop-color="#42464d"/>
+      <stop offset="0.65" stop-color="#17181c"/>
+      <stop offset="1" stop-color="#07080a"/>
+    </linearGradient>
+    <linearGradient id="level" gradientUnits="userSpaceOnUse" x1="0" y1="85" x2="0" y2="109">
+      <stop stop-color="#d4ff74"/>
+      <stop offset="0.5" stop-color="#5fff61"/>
+      <stop offset="1" stop-color="#0bc651"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="6" width="118" height="118" rx="26" fill="#060709"/>
+  <rect x="6" y="4" width="116" height="116" rx="25" fill="url(#case)" stroke="#52555b" stroke-width="2"/>
+  <rect x="12" y="10" width="104" height="104" rx="20" fill="#090a0c" stroke="url(#rim)" stroke-width="5"/>
+  <circle cx="64" cy="55" r="37" fill="url(#record)" stroke="#54575a" stroke-width="1.5"/>
+  <g fill="none" stroke="#82868e" stroke-opacity="0.36">
+    <circle cx="64" cy="55" r="32"/>
+    <circle cx="64" cy="55" r="27"/>
+    <circle cx="64" cy="55" r="22"/>
+  </g>
+  <circle cx="64" cy="55" r="17.5" fill="url(#rim)" stroke="#ff454b"/>
+  <path d="M53 51a12 12 0 0 1 17-6" fill="none" stroke="#ffabb0" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="64" cy="55" r="4.3" fill="#16181b" stroke="#ff8d8a" stroke-width="1.4"/>
+  <path d="M17 95h94v1a17 17 0 0 1-17 15H34a17 17 0 0 1-17-15Z" fill="#090a0c"/>
+  <path d="M29 105V93m10 12V85m10 20V92m10 13V98m10 7V90m10 15V82m10 23V89m10 16V96"
+        fill="none" stroke="#090a0c" stroke-width="11" stroke-linecap="round"/>
+  <path d="M29 105V93m10 12V85m10 20V92m10 13V98m10 7V90m10 15V82m10 23V89m10 16V96"
+        fill="none" stroke="url(#level)" stroke-width="6.5"/>
+  <path d="M24 99h80m-80-6h80m-80-6h80" fill="none" stroke="#090a0c" stroke-width="1.6"/>
+</svg>

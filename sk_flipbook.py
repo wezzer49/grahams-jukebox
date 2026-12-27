@@ -1,0 +1,657 @@
+"""Flipbook, a paper CD catalogue and a brushed metal player."""
+import math
+import time
+from functools import lru_cache
+
+from PySide6.QtCore import QPointF, QRectF as Box, Qt, QTimer
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath,
+                           QPen, QPixmap, QPolygonF)
+
+from sk_brand import APP_NAME
+from sk_config import QUEUE_LIMIT
+from sk_disc import draw_disc
+from sk_display import LEFT, MID, RIGHT, clock_text
+from sk_library import next_on_album
+from sk_turn import turn_sheet
+
+PAPER = '#f5efdd'
+INK = '#182729'
+FAINT = '#596460'
+FIRE = '#f55222'
+LAMP = '#ff7845'
+WHITE = '#fff9e9'
+GREY = '#abbdb9'
+MINT = '#71e2cb'
+TOP, LEFT_EDGE, WIDTH = 86, 28, 1224
+SPINE = WIDTH / 2
+
+
+def gradient(x, y, x1, y1, *stops):
+    g = QLinearGradient(x, y, x1, y1)
+    for position, color in stops:
+        g.setColorAt(position, QColor(color))
+    return g
+
+
+def panel(p, box, fill, r=4, outline=None):
+    p.setBrush(QColor(fill) if isinstance(fill, str) else fill)
+    p.setPen(QPen(QColor(outline), 1.) if outline else Qt.PenStyle.NoPen)
+    p.drawRoundedRect(box, r, r)
+
+
+@lru_cache(maxsize=80)
+def _font(size, bold, mono, italic, spacing):
+    f = QFont('Liberation Mono' if mono else 'Liberation Sans')
+    f.setPixelSize(size)
+    f.setBold(bold)
+    f.setItalic(italic)
+    f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing)
+    return f
+
+
+def label(p, box, text, size, color, bold=True, align=LEFT, *, mono=False, italic=False, spacing=0):
+    f = _font(size, bold, mono, italic, spacing)
+    p.setFont(f)
+    p.setPen(QColor(color))
+    text = QFontMetricsF(f).elidedText(str(text), Qt.TextElideMode.ElideRight, box.width())
+    p.drawText(box, align, text)
+
+
+def slot_height(h):
+    return round(h - TOP - 204)
+
+
+def single(view):
+    return view.mode == 'full' or len(view.albums) == 1
+
+
+def tall_slot(view, slot):
+    return slot is not None and (len(view.albums) == 2 or (len(view.albums) == 3 and slot == 2))
+
+
+def art_box(view, height, slot=None):
+    """Cover dimensions in page coordinates. Reserve room for the exposed disc."""
+    if slot is None:
+        size = min(404, height-142)
+        return Box(48 + (404-size)*.66, (height-size-98)/2, size, size)
+    if tall_slot(view, slot):
+        x = SPINE+43 if slot else 26
+        size = min(330, round((height-110)*.55))
+        return Box(x+(SPINE-70-size*1.3)/2, 103, size, size)
+    column, row = divmod(slot, 2)
+    cell = height/2
+    side = min(212, cell-114)
+    x = 26 if not column else SPINE+43
+    y = row*cell + 86 + (cell-94-side)/2
+    return Box(x + (212-side)*.54, y, side, side)
+
+
+def shadow(p, rect, radius, circle=False):
+    p.setPen(Qt.PenStyle.NoPen)
+    for d, a in [(radius, 10), (radius*.68, 16), (radius*.34, 29), (1, 49)]:
+        p.setBrush(QColor(21, 15, 11, a))
+        b = rect.adjusted(-d, -d, d, d).translated(2, 4)
+        if circle:
+            p.drawEllipse(b)
+        else:
+            p.drawRoundedRect(b, d, d)
+
+
+def case(view, i, box, extension, angle):
+    """A clear jewel case with a ribbed hinge and an independently moving CD."""
+    p = view.p
+    s = box.width()
+    cover = view.cover(view.albums[i].cover)
+    if getattr(view, 'motion', None) and view.motion.flight == i:
+        extension = 0
+    if extension > .01:
+        d = s*.96
+        disc = Box(box.x() + s*(.015+.34*extension), box.y() + s*.02, d, d)
+        shadow(p, disc, 4, True)
+        draw_disc(p, disc, cover, angle)
+    shadow(p, box, 7)
+    p.save()
+    p.translate(box.topLeft())
+    p.scale(s/210, s/210)
+    panel(p, Box(-2, -2, 214, 214), '#263336', 2, '#14191b')
+    area = Box(5, 1, 203, 208)
+    if cover:
+        p.drawPixmap(area, cover, Box(cover.rect()))
+    else:
+        panel(p, area, '#2c4b50', 0)
+        for k in range(7):
+            p.setPen(QPen(QColor('#76afb0'), 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(QPointF(107, 89), 24+7*k, 24+7*k)
+        label(p, Box(14, 155, 186, 44), view.albums[i].title, 16, WHITE, align=MID)
+    p.fillRect(Box(-2, -1, 10, 211), QColor('#142021'))
+    for i in range(3, 210, 3):
+        p.fillRect(Box(-1, i, 8, 1), QColor('#536063'))
+    # A thin specular glare on the transparent lid, with clear plastic catches.
+    p.fillRect(Box(7, 0, 202, 209), gradient(0, 0, 200, 190, (0, '#30ffffff'), (.54, '#00ffffff'),
+                                           (.55, '#12ffffff'), (.82, '#00ffffff'), (1, '#18ffffff')))
+    for x, color, w in [(7, '#c2d7dd', 1.4), (9, '#540a171b', 1), (208, '#b8d2d7', 1.2)]:
+        p.fillRect(Box(x, 0, w, 209), QColor(color))
+    for y in (0, 208):
+        p.fillRect(Box(0, y, 210, 1.4), QColor('#a5dce6e6'))
+        for x in (29, 166):
+            p.fillRect(Box(x, 0 if y == 0 else 205, 18, 5), QColor('#65ffffff'))
+    p.restore()
+
+
+def paper(p, height):
+    p.fillRect(Box(0, 0, WIDTH, height), gradient(0, 0, WIDTH, height,
+               (0, '#faf6e9'), (.45, PAPER), (.82, '#f9f4e7'), (1, '#e9e2cc')))
+    for side in (-1, 1):
+        p.fillRect(Box(SPINE-53 if side == -1 else SPINE, 0, 53, height),
+                   gradient(SPINE, 0, SPINE+53*side, 0, (0, '#8c2f2418'), (.09, '#522f2418'),
+                            (.28, '#1e2f2418'), (.68, '#06ffffff'), (1, '#00ffffff')))
+    p.fillRect(Box(SPINE-1, 0, 2, height), QColor('#564638'))
+
+
+def binding(p, height):
+    for fraction in (.12, .195, .462, .538, .805, .88):
+        y = TOP + fraction*height
+        for x in (620, 660):
+            panel(p, Box(x-6, y-6, 12, 14), '#252628', 6, '#958774')
+        panel(p, Box(617, y+1, 46, 9), QColor(30, 20, 10, 82), 4)
+        steel = gradient(0, y-6, 0, y+5, (0, '#434c51'), (.28, '#d7e1df'), (.46, '#ffffff'),
+                         (.53, '#becaca'), (.79, '#647074'), (1, '#1b292e'))
+        panel(p, Box(617, y-6, 46, 11), steel, 5, '#394449')
+        for x in (620, 658):
+            p.fillRect(Box(x, y-4, 2, 8), QColor(32, 29, 19, 83))
+
+
+def album_id(view, i, x, y, focused):
+    code = view.number(i)
+    w = max(61, len(code)*20+12)
+    panel(view.p, Box(x, y, w, 53), FIRE if focused else INK, 4)
+    label(view.p, Box(x, y, w, 53), code, 33, WHITE, align=MID, mono=True, spacing=-1)
+    return x+w+14
+
+
+def print_slot(view, i, n, height, extension):
+    p = view.p
+    box = art_box(view, height, n)
+    column, row = divmod(n, 2)
+    tall = tall_slot(view, n)
+    if tall:
+        column, row = int(n > 0), 0
+    cell = height if tall else height/2
+    x, y = 26 if not column else SPINE+43, row*height/2
+    w = SPINE-70
+    selected = view.focus == i
+    album = view.albums[i]
+    view.hit(Box(x+LEFT_EDGE-5, y+TOP, w+12, cell), lambda _, j=i: view.full(j))
+    tx = album_id(view, i, x, y+19, selected)
+    label(p, Box(tx, y+14, x+w-tx, 35), album.artist, 29, INK, spacing=-.65)
+    label(p, Box(tx, y+47, x+w-tx, 28), album.title, 21, FAINT, False)
+    p.fillRect(Box(x, y+84, w, 1.5), QColor('#aca996'))
+    case(view, i, box, extension if selected else .44, 44*n + (extension-1)*110 if selected else 44*n)
+    if tall:
+        start, pos = x, box.bottom()+19
+    else:
+        start = x+293 if box.width() >= 184 else x+max(198, box.width()*1.34+(212-box.width())*.54+8)
+        pos = y+99
+    width = x+w-start
+    count = len(album.tracks)
+    available = y+cell-pos-12
+    line = min(41, max(19, int(available / count)))
+    cap = min(count, int(available / line))
+    if cap < count:
+        cap -= 1
+    digits = view.width_track(i)
+    num_w = 12*digits+10
+    for j in range(cap):
+        active = view.current == (i, j)
+        rect = Box(start, pos, width, line)
+        if active:
+            panel(p, rect, '#f8d7bb', 3)
+        color = '#b43814' if active else INK
+        label(p, Box(start+3, pos, num_w, line), str(j+1).zfill(digits), min(17, line-1),
+              color if active else FAINT, mono=True)
+        label(p, Box(start+num_w+3, pos, width-num_w-6, line), album.tracks[j].title,
+              min(20, line-1), color, active)
+        view.hit(rect.translated(LEFT_EDGE, TOP), lambda _, song=(i, j): view.add([song]))
+        pos += line
+        if line >= 30:
+            p.fillRect(Box(start, pos, width, 1), QColor('#d3ceba'))
+    if cap < count:
+        label(p, Box(start+3, pos, width, line), f'+ {count-cap} more', 17, FAINT)
+    elif pos + 38 < y+cell-8:
+        label(p, Box(start+3, y+cell-47, width-6, 30),
+              f'{count} TRACK' + ('S' if count != 1 else ''), 15, FAINT, mono=True, spacing=1.3)
+
+
+def spread(view, height, extension):
+    p = view.p
+    i = view.focus
+    album = view.albums[i]
+    box = art_box(view, height)
+    case(view, i, box, extension, -115*(1-extension))
+    y = box.bottom()+26
+    tx = album_id(view, i, 42, y+6, True)
+    label(p, Box(tx, y, 566-tx, 35), album.artist, 31, INK, spacing=-.6)
+    label(p, Box(tx, y+35, 566-tx, 30), album.title, 24, FAINT, False)
+    full = view.mode == 'full'
+    view.hit(Box(LEFT_EDGE, TOP, SPINE-30, height), 'Back' if full else 'Select')
+    count = len(album.tracks)
+    x, w = SPINE+51, SPINE-87
+    label(p, Box(x, 17, 295, 38), 'Track listing', 29, INK, spacing=-.7)
+    bottom = 54 if view.config['whole'] else 13
+    available = height-78-bottom
+    line = min(47, max(27, math.floor(available / count)))
+    cap = min(count, int(available / line))
+    start = min(max(0, view.row-cap//2), count-cap)
+    subtitle = f'{start+1}–{start+cap} OF {count}' if count > cap else f'{count} TRACK' + ('S' if count != 1 else '')
+    label(p, Box(x+300, 17, w-300, 38), subtitle, 16, FAINT, align=RIGHT, mono=True, spacing=.7)
+    p.fillRect(Box(x, 63, w, 2), QColor(INK))
+
+    def play_album(_):
+        if not full:
+            view.full(i)
+        view.all_tracks()
+
+    def row(j, title, y, size):
+        selected, active = full and view.row == j, view.current == (i, j)
+        color = WHITE if selected else '#b43814' if active else INK
+        rect = Box(x, y, w, size)
+        if selected:
+            panel(p, rect, INK, 3)
+            p.fillRect(Box(x, y+1, 6, size-2), QColor(FIRE))
+        else:
+            p.fillRect(Box(x, y+size-1, w, 1), QColor('#d4cebc'))
+        num = str(j+1).zfill(view.width_track(i))
+        label(p, Box(x+15, y, 72, size), num, 18, LAMP if selected else FAINT, mono=True)
+        label(p, Box(x+76, y, w-81, size), title, min(23, size-5), color, selected or active or j == -1)
+        view.hit(rect.translated(LEFT_EDGE, TOP),
+                 play_album if j == -1 else (lambda _, s=(i,j): view.choose(s)))
+
+    for index in range(cap):
+        j = index+start
+        row(j, album.tracks[j].title, 72 + index*line, line)
+    if view.config['whole']:
+        row(-1, 'Start album (up to 3 waiting)', height-51, 36)
+
+
+def song_index(view, height):
+    p = view.p
+    queue = view.mode == 'queue'
+    items = view.queue if queue else view.songs
+    if not items:
+        label(p, Box(32, height/2-67, 550, 56), 'Queue empty' if queue else 'No music found', 33, INK, align=MID)
+        label(p, Box(32, height/2-7, 550, 50), 'Return to albums', 22, FAINT, align=MID)
+        view.hit(Box(LEFT_EDGE, TOP, SPINE, height), 'Back')
+        return
+    cap = view.list_rows
+    start = view.row//cap*cap
+    rows = math.ceil(cap/2)
+    line = (height-68)/rows
+    for column, x in enumerate((26, SPINE+43)):
+        w = SPINE-70
+        begin = start + column * rows
+        end = min(begin+rows, start+cap, len(items))
+        if begin >= end:
+            if column:
+                # Leave the facing page as a large sleeve for a short queue.
+                album = view.albums[items[view.row][0]]
+                s = min(320, height-129)
+                case(view, items[view.row][0], Box(x+(w-s*1.3)/2, (height-s-90)/2, s, s), 1., 0)
+                label(p, Box(x, (height+s)/2-20, w, 38), album.artist, 26, INK, align=MID)
+                label(p, Box(x, (height+s)/2+18, w, 30), album.title, 20, FAINT, False, MID)
+            break
+        title = 'Play queue' if queue else 'Singles'
+        label(p, Box(x, 12, 290, 40), title, 26, INK)
+        label(p, Box(x+290, 12, w-290, 40), f'{begin+1}–{end} OF {len(items)}', 16, FAINT, align=RIGHT, mono=True)
+        p.fillRect(Box(x, 54, w, 2), QColor(INK))
+        for n in range(begin, end):
+            i, j = items[n]
+            track = view.albums[i].tracks[j]
+            y = 60+(n-begin)*line
+            active = n == view.row
+            rect = Box(x, y, w, line)
+            if active:
+                panel(p, rect, INK, 4)
+                p.fillRect(Box(x, y+1, 5, line-2), QColor(FIRE))
+            else:
+                p.fillRect(Box(x, y+line-1, w, 1), QColor('#d4cebc'))
+            d = min(50, line-9)
+            view.sleeve(i, Box(x+12, y+4, d, d))
+            left = x+d+24
+            code = view.code((i, j))
+            space = max(80, 14+12*len(code))
+            label(p, Box(left, y+1, x+w-left-space, line*.55), track.title, min(22, round(line*.37)),
+                  WHITE if active else INK)
+            label(p, Box(left, y+line*.49, x+w-left-space, line*.45),
+                  view.albums[i].artist, min(18, round(line*.31)), GREY if active else FAINT, False)
+            label(p, Box(x+w-space, y, space-9, line), code, 18, LAMP if active else FAINT, align=RIGHT, mono=True)
+            view.hit(rect.translated(LEFT_EDGE, TOP), (lambda _, r=n: view.highlight(r)) if queue
+                     else (lambda _, s=(i,j): view.add([s])))
+
+
+def print_pages(view, height, extension):
+    p = view.p
+    paper(p, height)
+    if view.mode in ('singles', 'queue'):
+        song_index(view, height)
+    elif single(view):
+        spread(view, height, extension)
+    else:
+        for n, x in [(0, 24), (2, SPINE+43)]:
+            if not tall_slot(view, n):
+                p.fillRect(Box(x, height/2, SPINE-70, 2), QColor('#827f70'))
+        for slot, i in enumerate(view.visible):
+            print_slot(view, i, slot, height, extension)
+
+
+def snapshot(view, height, extension):
+    result = QPixmap(WIDTH, height)
+    previous = getattr(view, 'p', None)
+    view.p = QPainter(result)
+    regions, view.regions = view.regions, []
+    try:
+        view.p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        view.p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        print_pages(view, height, extension)
+    finally:
+        view.p.end()
+        view.p = previous
+        view.regions = regions
+    return result
+
+
+def brand(view, h):
+    p = view.p
+    p.fillRect(Box(0, 0, 1280, h-182), gradient(0, 0, 0, h-182, (0, '#243438'),
+               (.12, '#18292c'), (.9, '#182528'), (1, '#0f1a1d')))
+    # Three record sleeves make the crest of the player.
+    for n, color in enumerate(('#ffcc67', '#ff8844', FIRE)):
+        x = 26+n*14
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(color))
+        p.drawPolygon(QPolygonF([QPointF(x+13, 23), QPointF(x+24, 23),
+                                 QPointF(x+11, 58), QPointF(x, 58)]))
+    label(p, Box(85, 8, 260, 64), APP_NAME.upper(), 26, WHITE, italic=True, spacing=-1.35)
+    if view.mode == 'full':
+        back = Box(350, 18, 226, 46)
+        panel(p, back, '#283d40', 7, '#607174')
+        label(p, back, '‹  Back to albums', 22, WHITE, align=MID)
+        view.hit(back, 'Back')
+        readout = Box(614, 14, 495, 54)
+        panel(p, readout, '#101e21', 7, '#43585a')
+        view.selection_display(readout.adjusted(14, 0, -14, 0), 30)
+    else:
+        for x, name, mode, action in [(384, 'Albums', 'grid', 'Back'), (524, 'Singles', 'singles', 'Singles'),
+                                      (664, 'Queue', 'queue', 'Track list')]:
+            label(p, Box(x, 11, 134, 60), name, 23, WHITE if view.mode == mode else GREY, align=MID)
+            if view.mode != mode:
+                view.hit(Box(x, 8, 134, 60), action)
+            else:
+                panel(p, Box(x+26, 63, 82, 4), FIRE, 2)
+        if view.mode in ('singles', 'queue'):
+            length = len(view.queue if view.mode == 'queue' else view.songs)
+            page, total = view.row//view.list_rows+1, max(1, math.ceil(length/view.list_rows))
+        elif len(view.albums) <= 4:
+            page, total = 1, 1
+        else:
+            step = view.config['step']
+            page, total = view.page//step+1, math.ceil(len(view.albums)/step)
+        label(p, Box(825, 10, 290, 61), f'PAGE  {page:02} / {total:02}', 19, WHITE, align=RIGHT, mono=True, spacing=.5)
+    for x, side, action in [(1134, -1, 'Previous page'), (1198, 1, 'Next page')]:
+        rect = Box(x, 18, 54, 46)
+        panel(p, rect.translated(0, 3), '#0a1113', 7)
+        panel(p, rect, gradient(0, 18, 0, 64, (0, '#3c5053'), (1, '#24363a')), 7, '#607174')
+        p.setPen(QPen(QColor(WHITE), 3.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        for offset in (-5, 5):
+            for d in (-1, 1):
+                p.drawLine(QPointF(x+27+offset+side*3, 41), QPointF(x+27+offset-side*4, 41+8*d))
+        view.hit(rect, action)
+
+
+def body(view, h, motion=None):
+    p = view.p
+    height = slot_height(h)
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    brand(view, h)
+    book = Box(LEFT_EDGE, TOP, WIDTH, height)
+    shadow(p, book.adjusted(-4, 0, 4, 8), 11)
+    for n in range(4, 0, -1):
+        panel(p, book.adjusted(-1.5*n, n, 1.5*n, 2.4*n), '#cbc6b4', 3, '#898674')
+    turning = motion and motion.old is not None
+    if turning:
+        turn_sheet(p, motion.old, motion.new, motion.progress, motion.direction, TOP)
+    else:
+        p.save()
+        p.translate(LEFT_EDGE, TOP)
+        print_pages(view, height, motion.extension if motion else 1.)
+        p.restore()
+    binding(p, height)
+    p.restore()
+
+
+@lru_cache(maxsize=1)
+def meter_strips():
+    """Prepaint the 18 possible columns once, including the unlit segments."""
+    bitmap = QPixmap(18*7, 76)
+    bitmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(bitmap)
+    try:
+        for count in range(18):
+            for j in range(17):
+                color = '#2c3c3b' if j >= count else MINT if j < 11 else '#ffca68' if j < 14 else LAMP
+                painter.fillRect(Box(count*7, 72-j*4.5, 5, 3.2), QColor(color))
+    finally:
+        painter.end()
+    return bitmap
+
+
+def meter(p, levels, x, y):
+    strips = meter_strips()
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+    for k, level in enumerate(levels):
+        v = round(max(0, min(1, level))*17)
+        p.drawPixmap(Box(x+7*k, y-72, 7, 76), strips, Box(v*7, 0, 7, 76))
+    p.restore()
+
+
+def deck(view, h, status, motion=None):
+    p = view.p
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    y = h-182
+    p.fillRect(Box(0, y, 1280, 182), gradient(0, y, 0, h, (0, '#3d5051'), (.018, '#263639'),
+               (.06, '#19292b'), (.85, '#0c1619'), (1, '#172729')))
+    for x in (696, 959):
+        p.fillRect(Box(x, y+21, 1, 103), QColor('#455456'))
+    # Motor well and the spindle. Spin follows the real playback position,
+    # including pause and seek, without an always-running animation loop.
+    for r, color in [(62, '#475659'), (61, '#081215'), (57, '#28363a'), (55, '#172325'), (10, '#768080'), (6, '#101b1e')]:
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(color))
+        p.drawEllipse(QPointF(90, y+73), r, r)
+    if view.current:
+        i, j = view.current
+        a = view.albums[i]
+        if motion is None or motion.flight is None:
+            draw_disc(p, Box(35, y+18, 110, 110), view.cover(a.cover), view.audio.position*.105)
+        paused = view.audio.paused
+        accent = LAMP if paused else MINT
+        panel(p, Box(173, y+22, 10, 10), accent, 5)
+        label(p, Box(192, y+12, 309, 30), 'PAUSED' if paused else 'NOW PLAYING', 15, accent, spacing=1.5)
+        label(p, Box(515, y+11, 156, 30), view.code(view.current), 17, GREY, align=RIGHT, mono=True)
+        label(p, Box(171, y+37, 500, 36), a.tracks[j].title, 30, WHITE, spacing=-.55)
+        label(p, Box(172, y+73, 499, 27), a.artist + '   /   ' + a.title, 19, GREY, False)
+        label(p, Box(172, y+100, 79, 28), clock_text(view.audio.position), 17, WHITE, mono=True)
+        label(p, Box(590, y+100, 81, 28), clock_text(view.audio.duration), 17, GREY, align=RIGHT, mono=True)
+        bar = Box(238, y+111, 367, 6)
+        ratio = min(1, max(0, view.audio.position/max(1, view.audio.duration)))
+        panel(p, bar, '#485456', 3)
+        panel(p, Box(bar.x(), bar.y(), bar.width()*ratio, 6), FIRE, 3)
+        panel(p, Box(bar.x()+bar.width()*ratio-5, y+108, 12, 12), WHITE, 6)
+        view.hit(Box(20, y+10, 669, 120), 'Pause')
+        view.hit(bar.adjusted(0, -9, 0, 9), lambda pos: view.audio.seek(
+            int(view.audio.duration*(pos.x()-bar.x())/bar.width())))
+    else:
+        draw_disc(p, Box(35, y+18, 110, 110))
+        label(p, Box(172, y+14, 499, 28), 'READY', 16, MINT, spacing=2)
+        if view.digits:
+            instruction = view.selection_prompt()
+        elif view.queue:
+            instruction = 'Resume your queue'
+            view.hit(Box(20, y+10, 669, 120), 'Pause')
+        elif view.albums:
+            instruction = 'Enter an album number'
+        else:
+            instruction = 'Choose a music folder'
+        label(p, Box(171, y+44, 500, 39), instruction, 27, WHITE, spacing=-.4)
+        label(p, Box(172, y+86, 502, 32), f'{view.album_count}    /    {view.track_count}', 19, GREY, False)
+        if not view.queue:
+            view.hit(Box(20, y+86, 669, 40), 'Options')
+    meter(p, view.audio.levels, 718, y+111)
+    view.hit(Box(696, y+16, 261, 110), 'Pause')
+    label(p, Box(986, y+12, 152, 30), 'UP NEXT', 16, LAMP, spacing=1.7)
+    label(p, Box(1143, y+12, 109, 30), f'{len(view.queue)}/{QUEUE_LIMIT}', 18, WHITE, align=RIGHT, mono=True)
+    view.hit(Box(960, y+12, 310, 120), 'Track list')
+    if not view.queue:
+        following = next_on_album(view.albums, view.current, view.bad)
+        if following:
+            i, j = following
+            label(p, Box(986, y+45, 268, 25), 'Next on this album', 17, GREY, False)
+            label(p, Box(986, y+72, 268, 31), view.albums[i].tracks[j].title, 20, WHITE)
+        else:
+            label(p, Box(986, y+49, 268, 38), 'Queue empty', 21, GREY, False)
+    for n, (i, j) in enumerate(view.queue[:QUEUE_LIMIT]):
+        code = view.code((i, j))
+        w = max(61, len(code)*11+9)
+        label(p, Box(986, y+45+n*27, w, 26), code, 16, GREY, mono=True)
+        label(p, Box(986+w, y+45+n*27, 269-w, 26), view.albums[i].tracks[j].title, 18, WHITE, False)
+    p.fillRect(Box(26, y+144, 1228, 1), QColor('#3b4747'))
+    if view.mode in ('singles', 'queue') and not view.message:
+        action = 'Remove highlighted song' if view.mode == 'queue' else 'Add highlighted song'
+        status = f'↑  ↓   Browse        {view.shortcut("Select")}   {action}        {view.shortcut("Back")}   Albums'
+    label(p, Box(60, y+145, 1160, 36), status, 18, WHITE if view.digits or view.message else GREY, False, MID)
+    p.restore()
+
+
+class Motion:
+    """One bounded page turn plus a disc in transit. Input never waits on paint."""
+    def __init__(self, view):
+        self.audio = view.audio
+        self.timer = QTimer(view)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.timer.setInterval(16)
+        self.timer.timeout.connect(view.update)
+        self.reset()
+
+    def reset(self):
+        self.timer.stop()
+        self.audio.stop_page_turn()
+        self.old = self.new = self.flight = self.origin = None
+        self.progress = self.extension = 1.
+        self.start = self.slide_at = self.fly_at = 0.
+        self.target = None
+
+    @staticmethod
+    def key(view):
+        return view.mode, view.page, view.focus, view.row, slot_height(view.logical_height)
+
+    def before(self, view):
+        if view.config['theme'] != 'flipbook' or view.mode not in ('grid', 'full', 'singles', 'queue'):
+            return None
+        if view.mode in ('singles', 'queue') and len(view.queue if view.mode == 'queue' else view.songs) <= view.list_rows:
+            return None
+        height = slot_height(view.logical_height)
+        if self.new and self.target == self.key(view):
+            return self.new
+        return snapshot(view, height, self.extension)
+
+    def turn(self, view, old, direction, busy):
+        if old is None:
+            return
+        # A held key can repeat faster than the paper can move. Replace the
+        # destination without restarting the whole fold on every repeat.
+        continuing = busy and direction == self.direction and self.progress < .45 and self.old is not None
+        self.new = snapshot(view, old.height(), .12)
+        if not continuing:
+            self.old = old
+            self.duration = .34 if busy else .66
+            self.start = time.monotonic()
+            self.progress = 0.
+            if view.config['page_sound']:
+                self.audio.page_turn()
+        self.direction = direction
+        self.target = self.key(view)
+        self.slide_at = self.start+self.duration
+        self.timer.start()
+
+    def slide(self, view):
+        if view.config['theme'] == 'flipbook' and view.albums:
+            self.old = self.new = None
+            self.slide_at = time.monotonic()
+            self.timer.start()
+
+    def load(self, view, i):
+        if view.config['theme'] == 'flipbook':
+            self.flight = i
+            self.origin = None
+            self.fly_at = time.monotonic()
+            self.timer.start()
+
+    def frame(self, view, now):
+        if self.old is not None:
+            self.progress = max(0., min(1., (now-self.start)/self.duration))
+            if self.target != self.key(view) or self.progress >= 1:
+                if self.target != self.key(view):
+                    self.slide_at = 0.
+                self.old = self.new = None
+        if self.flight is not None and (now-self.fly_at >= .79 or not view.current or view.current[0] != self.flight):
+            self.flight = self.origin = None
+        u = min(1., max(0., (now-self.slide_at)/.41))
+        self.extension = .12+.88*(1 + 2.3*(u-1)**3 + 1.3*(u-1)**2)
+        if u == 1 and self.flight is None and self.old is None:
+            self.timer.stop()
+
+    def travel(self, view, h, now):
+        if self.flight is None:
+            return
+        u = min(1., max(0., (now-self.fly_at)/.79))
+        i = self.flight
+        # Pin the take-off location once. Flipping through more albums while
+        # a disc is travelling must not change its path half way to the motor.
+        if self.origin is None:
+            src = Box()
+            if view.mode in ('grid', 'full'):
+                if single(view) and i == view.focus:
+                    src = art_box(view, slot_height(h))
+                elif not single(view) and i in view.visible:
+                    src = art_box(view, slot_height(h), view.visible.index(i))
+            self.origin = src.translated(LEFT_EDGE, TOP)
+        src = self.origin
+        view.p.save()
+        view.p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if not src.isEmpty():
+            size = src.width()*.96
+            out = min(1., u/.31)
+            reach = min(size, 1270-src.center().x()-size/2)
+            offset = size*.20 + (reach-size*.20) * (1-(1-out)**2)
+            start = src.center() + QPointF(offset, 0)
+            if u < .31:
+                # The first part of the travel is behind the plastic lid.
+                clip = QPainterPath()
+                clip.addRect(Box(0, 0, 1280, h))
+                clip.addRect(src.adjusted(-2, -2, 2, 2))
+                view.p.setClipPath(clip)
+            u = max(0., (u-.31)/.69)
+        else:
+            start = QPointF(-82, h-109)
+            size = 118
+        t = u*u*(3-2*u)
+        end = QPointF(90, h-109)
+        point = start*(1-t) + end*t + QPointF(88, -105)*math.sin(t*math.pi)
+        size = size*(1-t) + 110*t
+        rect = Box(point.x()-size/2, point.y()-size/2, size, size)
+        shadow(view.p, rect, 8, True)
+        draw_disc(view.p, rect, view.cover(view.albums[i].cover), (t-1)*320+view.audio.position*.105)
+        view.p.restore()

@@ -1,0 +1,11 @@
+# Source only. New file types and directories require explicit review.
+*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/*.py
+!/tests/
+!/tests/test_*.py
+!/sk-jukebox.svg
+!/91-grahams-video-only.conf
+!/com.spotify.Client.flatpakref
