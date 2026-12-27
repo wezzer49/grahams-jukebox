@@ -7,7 +7,7 @@ import time
 
 from PySide6.QtCore import QPointF, QRectF as Box, QSize, Qt
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImageReader, QPainter,
-                           QPainterPath, QPen, QPixmap)
+                           QPainterPath, QPen, QPixmap, QTextOption)
 from PySide6.QtWidgets import QToolButton
 from sk_brand import APP_NAME
 
@@ -561,7 +561,9 @@ class Display:
             self.p.save()
             self.p.setPen(QColor(self.skin.text))
             self.p.setFont(font(16, True, False))
-            self.p.drawText(rect, int(MID) | int(Qt.TextFlag.TextWrapAnywhere | Qt.TextFlag.TextWordWrap), message)
+            wrap = QTextOption(MID)
+            wrap.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+            self.p.drawText(rect, message, wrap)
             self.p.restore()
         return True
 
