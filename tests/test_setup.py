@@ -77,7 +77,8 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(w.keys['Previous page'], int(K.Key_A))
         self.press(K.Key_X, K.Key_D)
         self.assertEqual(w.theme, 'midnight')
-        self.assertEqual(list(w.samples), ['classic', 'midnight', 'vinyl', 'flipbook', 'pub'])
+        self.assertEqual(list(w.samples), ['classic', 'midnight', 'vinyl', 'flipbook', 'pub',
+                                           'starlight', 'orbit'])
         self.assertTrue(all(not b.icon().isNull() for b in w.samples.values()))
         self.press(K.Key_X)
         self.assertEqual(w.stack.currentIndex(), 3)
@@ -126,6 +127,11 @@ class SetupTests(unittest.TestCase):
         self.app.processEvents()
         self.assertLessEqual(w.frameGeometry().width(), 800)
         self.assertLessEqual(w.frameGeometry().height(), 600)
+        for key in ('orbit', 'starlight'):
+            self.press(K.Key_Left)
+            self.assertEqual(w.theme, key)
+            self.assertTrue(w.samples[key].isChecked())
+            self.assertIn(key.title(), w.look.text())
         self.press(K.Key_Left)
         self.assertEqual(w.theme, 'pub')
         self.assertTrue(w.samples['pub'].isChecked())
@@ -139,8 +145,7 @@ class SetupTests(unittest.TestCase):
             self.assertFalse(sample.icon().isNull())
         self.assertGreater(w.example.pixmap().width(), 300)
         self.assertLessEqual(w.example.pixmap().height(), w.example.height())
-        self.press(K.Key_Right)
-        self.press(K.Key_Right)
+        self.press(K.Key_Right, K.Key_Right, K.Key_Right, K.Key_Right)
         self.assertEqual(w.theme, 'classic')
         w.samples['pub'].click()
         w.accept()
@@ -280,7 +285,7 @@ class SetupTests(unittest.TestCase):
             self.assertEqual((box.current, box.queue), ((0, 0), [(0, 1)]))
             self.assertFalse(box.audio.paused)
 
-    def test_scaled_player_options_keep_flipbook_and_save_visible(self):
+    def test_scaled_player_options_keep_all_themes_and_save_visible(self):
         with patch.object(Options, 'screen') as screen:
             screen.return_value.availableGeometry.return_value = QRect(0, 0, 533, 440)
             dialog = Options(self.cfg, self.bindings)
@@ -290,14 +295,14 @@ class SetupTests(unittest.TestCase):
         self.app.processEvents()
         self.assertLessEqual(dialog.frameGeometry().width(), 533)
         self.assertLessEqual(dialog.frameGeometry().height(), 440)
-        tile = dialog.theme_buttons['flipbook']
+        tile = dialog.theme_buttons['orbit']
         save_button = dialog.findChild(QPushButton, 'save')
-        for button in (tile, dialog.theme_buttons['pub'], save_button):
+        for button in (*dialog.theme_buttons.values(), save_button):
             self.assertTrue(button.isVisible())
             self.assertTrue(button.visibleRegion().contains(button.rect().center()))
         QTest.keyClick(tile, K.Key_Return)
         QTest.keyClick(save_button, K.Key_Return)
-        self.assertEqual(dialog.config['theme'], 'flipbook')
+        self.assertEqual(dialog.config['theme'], 'orbit')
         self.assertEqual(dialog.result(), 1)
 
     def test_learn_all_fourteen_including_nonstandard_numbers_and_clear(self):

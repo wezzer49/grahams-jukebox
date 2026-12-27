@@ -305,11 +305,11 @@ class Options(QDialog):
         page.addLayout(heading)
         choices = QGridLayout()
         choices.setSpacing(6 if self.compact else 12)
-        # Three classic styles above two wider animated spreads.
-        for column in range(6):
-            choices.setColumnStretch(column, 1)
-        choices.setRowStretch(0, 4)
-        choices.setRowStretch(1, 5)
+        # Three smaller stills on the left, two rows of animated previews on the right.
+        for row in range(6):
+            choices.setRowStretch(row, 1)
+        for column, stretch in enumerate((2, 3, 3)):
+            choices.setColumnStretch(column, stretch)
         self.theme_group = QButtonGroup(self)
         self.theme_buttons = {}
         self.theme_icons = {}
@@ -326,14 +326,16 @@ class Options(QDialog):
             button.setCheckable(True)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
-            button.setMinimumSize(142, 96 if self.compact else 106)
+            button.setMinimumSize(114, 69 if self.compact else 106)
             button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             button.clicked.connect(lambda _, k=key: self._choose_theme(k))
             self.theme_group.addButton(button)
             self.theme_buttons[key] = button
-            row, column = divmod(index, 3)
-            span = 3 if row else 2
-            choices.addWidget(button, row, column * span, 1, span)
+            if index < 3:
+                choices.addWidget(button, index * 2, 0, 2, 1)
+            else:
+                row, column = divmod(index - 3, 2)
+                choices.addWidget(button, row * 3, column + 1, 3, 1)
         page.addLayout(choices, 1)
         self._check(page, "page_sound", "Page-turn sound for Flipbook and Original Pub", True)
         self.checks["page_sound"].setEnabled((BASE / "page-turn.wav").is_file())
@@ -365,9 +367,12 @@ class Options(QDialog):
         else:
             if elapsed >= 1.15 and not self.preview_returning:
                 self.preview_returning = True
-                if self.checks["page_sound"].isChecked():
-                    self.page_turned.emit()
+                self._preview_sound()
             self.theme_buttons[self.flip_preview.theme].setIcon(QIcon(self.flip_preview.frame(elapsed)))
+
+    def _preview_sound(self):
+        if self.flip_preview.theme in ('flipbook', 'pub') and self.checks["page_sound"].isChecked():
+            self.page_turned.emit()
 
     def _sound_changed(self, enabled):
         if not enabled:
@@ -394,8 +399,7 @@ class Options(QDialog):
                 self.preview_returning = False
                 self.theme_clock.start()
                 self.theme_timer.start()
-                if self.checks["page_sound"].isChecked():
-                    self.page_turned.emit()
+                self._preview_sound()
 
     def _controls(self):
         page = self._page("Keys")

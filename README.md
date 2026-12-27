@@ -14,7 +14,7 @@ python3 -m venv --system-site-packages .venv
 .venv/bin/python -B sk_jukebox.py --setup
 ```
 
-Use the setup wizard to teach the cabinet keys and choose Classic, Midnight, Vinyl, Flipbook or Original Pub. For later desktop launches, run `.venv/bin/python -B sk_jukebox.py`.
+Use the setup wizard to teach the cabinet keys and choose Classic, Midnight, Vinyl, Flipbook, Original Pub, Starlight or Orbit. For later desktop launches, run `.venv/bin/python -B sk_jukebox.py`.
 
 ### Use an existing folder
 
@@ -38,11 +38,19 @@ The artist appears above the album title. With folder names enabled, the player 
 
 Open **O → Player → Maximum songs waiting**, choose **1 to 10** and save. The default is three waiting songs plus the one playing. Lowering the limit keeps existing requests and blocks new ones until there is room.
 
-In Flipbook and Original Pub, **Up Next** numbers the waiting songs in playback order. With ten waiting, the panel shows **1–3**, **4–6**, **7–9**, then **10** alone, changing every five seconds before returning to the first three. Long titles scroll sideways together. Short titles and position numbers stay still. Click **Up Next** or **Track List** to open the full queue.
+In Flipbook, Original Pub, Starlight and Orbit, **Up Next** numbers the waiting songs in playback order. With ten waiting, the panel shows **1–3**, **4–6**, **7–9**, then **10** alone, changing every five seconds before returning to the first three. Long titles scroll sideways together. Short titles and position numbers stay still. Click **Up Next** or **Track List** to open the full queue.
 
 ## Browse long track lists
 
 Open an album and leave the controls idle for two seconds. A list that extends beyond the screen scrolls down, pauses at the end, then returns to the top. Short lists stay still. Type the track number to pause the list. Only a complete number highlights a track. Pressing the tick with an empty field briefly shows a keypad hint. Up and Down, the mouse wheel and clicks on the list cannot pick a song.
+
+## Starlight and Orbit
+
+Press **O → Themes** to preview either cabinet. Use **Save** to keep it or **Cancel** to return to your previous theme. The arrows change pages. Type an album number, then a track number, and press the tick. The disc lands on the player or in **Up Next**, and the album page is ready for the next request.
+
+**Starlight** rolls the sleeves on a mechanical drum. While music plays, lamps chase across the chrome surround, a vinyl record spins and two needles show bass and treble levels.
+
+**Orbit** reveals albums in bands of light around an eclipse. Watch the glints travel along the rings and the spectrum move with the music.
 
 ## Update the player
 
@@ -58,13 +66,13 @@ Install a build with the Updates tab once on each device. In-app updates cover t
 
 At **Select album and track**, type the album number, then the track number. Pressing the tick alone on the album grid shows a number-key hint for three seconds. Typing dismisses it immediately.
 
-Track digits appear beside the album number in Original Pub and beside **Track listing** in other themes. Press **Select** or **Enter** to confirm the track. In Original Pub, enter an album number and a track number for each new request, even for another song on the same album. In the other themes, the album stays open so you can enter just the next track number. Each tap of **C** erases one typed digit. With **14** entered, tap C to get **1**, then tap again to clear the track field. One more tap returns to the same album page. Hold **C** for two seconds to skip the current song. A hold leaves any digits you are typing in place.
+Track digits appear beside the album number in Original Pub and beside **Track listing** in other themes. Press **Select** or **Enter** to confirm the track. In Original Pub, Starlight and Orbit, enter an album number and a track number for each new request, even for another song on the same album. In the other themes, the album stays open so you can enter just the next track number. Each tap of **C** erases one typed digit. With **14** entered, tap C to get **1**, then tap again to clear the track field. One more tap returns to the same album page. Hold **C** for two seconds to skip the current song. A hold leaves any digits you are typing in place.
 
 The square **0–9** keys say **Choose album** on the grid and **Choose track** inside an album. Press **O** or click the cog for settings. Use the two round arrow buttons in the footer to turn pages. The square red tick means **Select**. The dark **C** key shows **Cancel / Return**. Hold it to skip the current song. To remove a song, open the queue with **L**, highlight the song and press **Enter**.
 
 Choose individual tracks starting at **01**. When the last requested song ends, playback stops.
 
-In Flipbook and Original Pub, selecting a song sends the disc from the sleeve to the player if it starts straight away, or to its numbered position in **Up Next** if it has to wait. A new request reveals its group for five seconds before the display cycles on.
+In Flipbook, Original Pub, Starlight and Orbit, selecting a song sends the disc from the sleeve to the player if it starts straight away, or to its numbered position in **Up Next** if it has to wait. A new request reveals its group for five seconds before the display cycles on.
 
 ## Import albums from a USB drive
 

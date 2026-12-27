@@ -14,7 +14,7 @@ from sk_wifi import WifiPanel
 
 K = Qt.Key
 LEFT = Qt.MouseButton.LeftButton
-THEMES = ("classic", "midnight", "vinyl", "flipbook", "pub")
+THEMES = ("classic", "midnight", "vinyl", "flipbook", "pub", "starlight", "orbit")
 
 
 class ThemeTabTests(unittest.TestCase):
@@ -54,7 +54,7 @@ class ThemeTabTests(unittest.TestCase):
         self.assertEqual([k for k, button in self.buttons.items() if button.isChecked()], [key])
         self.assertEqual(self.original["theme"], "vinyl")
 
-    def test_three_standard_and_two_wide_previews_fit(self):
+    def test_three_standard_and_four_large_animated_previews_fit(self):
         self.assertEqual(set(self.buttons), set(THEMES))
         page = self.dialog.tabs.currentWidget()
         tiles = []
@@ -67,10 +67,12 @@ class ThemeTabTests(unittest.TestCase):
             self.assertTrue(page.rect().contains(rect))
             self.assertFalse(any(rect.intersects(previous) for previous in tiles))
             tiles.append(rect)
-        self.assertEqual(len({rect.center().y() for rect in tiles[:3]}), 1)
-        self.assertEqual(len({rect.center().y() for rect in tiles[3:]}), 1)
-        self.assertGreater(tiles[-1].width(), tiles[0].width())
-        self.assertEqual(len({rect.center().y() for rect in tiles}), 2)
+        self.assertEqual(len({rect.center().x() for rect in tiles[:3]}), 1)
+        self.assertEqual(len({rect.center().x() for rect in tiles[3:]}), 2)
+        self.assertEqual(len({rect.center().y() for rect in tiles[3:]}), 2)
+        for rect in tiles[3:]:
+            self.assertGreater(rect.width(), tiles[0].width())
+            self.assertGreater(rect.height(), tiles[0].height())
         self.assert_selected("vinyl")
 
     def test_each_click_previews_exactly_one_theme(self):
@@ -147,11 +149,13 @@ class ThemeTabTests(unittest.TestCase):
             center = button.mapTo(self.dialog, button.rect().center())
             return center.y(), center.x()
 
-        a, b, c, d, e = sorted(self.buttons, key=position)
+        a, b, c = sorted(THEMES[:3], key=position)
+        d, e, f, g = sorted(THEMES[3:], key=position)
         QTest.mouseClick(self.buttons[a], LEFT)
         self.buttons[a].setFocus()
-        for arrow, destination in ((K.Key_Right, b), (K.Key_Right, c),
-                                   (K.Key_Down, e), (K.Key_Left, d), (K.Key_Up, a)):
+        for arrow, destination in ((K.Key_Right, d), (K.Key_Right, e),
+                                   (K.Key_Down, g), (K.Key_Left, f), (K.Key_Left, c),
+                                   (K.Key_Up, b), (K.Key_Up, a)):
             QTest.keyClick(self.app.focusWidget(), arrow)
             self.app.processEvents()
             self.assertIs(self.app.focusWidget(), self.buttons[destination])
@@ -159,6 +163,26 @@ class ThemeTabTests(unittest.TestCase):
             self.assert_selected(destination)
             self.assertEqual(self.previews[-1], destination)
             self.assertTrue(self.dialog.isVisible())
+
+    def test_starlight_and_orbit_animate_without_a_paper_sound(self):
+        dlg = self.dialog
+        sounds = []
+        dlg.page_turned.connect(lambda: sounds.append(True))
+        for key in ("starlight", "orbit"):
+            with self.subTest(theme=key):
+                tile = self.buttons[key]
+                original = tile.icon().cacheKey()
+                QTest.mouseClick(tile, LEFT)
+                self.assertTrue(dlg.theme_timer.isActive())
+                self.assertEqual(dlg.flip_preview.theme, key)
+                QTest.qWait(120)
+                self.assertNotEqual(tile.icon().cacheKey(), original)
+                self.assertFalse(sounds)
+                self.open_tab("Player")
+                self.assertTrue(dlg.step.isVisible())
+                self.assertEqual(tile.icon().cacheKey(), original)
+                self.open_tab("Themes")
+                self.assert_selected(key)
 
     def test_cancel_rejects_preview_and_preserves_input_config(self):
         dlg = self.dialog

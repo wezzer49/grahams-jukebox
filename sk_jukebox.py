@@ -23,7 +23,7 @@ from sk_audio import Audio
 from sk_brand import APP_NAME
 from sk_cabinet import normal
 from sk_config import BASE, STATE, load, save
-from sk_display import Display, SettingsButton
+from sk_display import CONSOLE_THEMES, Display, SettingsButton
 from sk_flipbook import Motion
 from sk_greeting import StartupGreeting
 from sk_library import fill_missing_artists, scan
@@ -228,7 +228,10 @@ class Jukebox(Display, QWidget):
         if self.mode == 'saver':
             self.update()
         elif self.current and not self.audio.paused and not self.motion.timer.isActive():
-            scale, _, top = self.transform_values()
+            scale, left, top = self.transform_values()
+            if self.mode == 'grid' and self.display_theme in CONSOLE_THEMES:
+                from sk_console import refresh_lights
+                refresh_lights(self, scale, left, top)
             y = int(top + (self.logical_height - 177) * scale)
             self.update(0, y, self.width(), self.height() - y)
         elif (self.motion.title_group or self.motion.queue_due()) and not self.motion.timer.isActive():
@@ -252,7 +255,8 @@ class Jukebox(Display, QWidget):
     @property
     def visible(self):
         size = self.page_size
-        anchor = self.focus if self.mode == 'full' and self.pub_rack else self.page
+        follow_album = self.pub_rack or self.display_theme in CONSOLE_THEMES
+        anchor = self.focus if self.mode == 'full' and follow_album else self.page
         start = anchor // size * size
         return list(range(start, min(start + size, len(self.albums))))
 
@@ -387,7 +391,7 @@ class Jukebox(Display, QWidget):
             self.track_scroll.pause(anchor=True)
             self.digits = self.number(self.focus)
             accepted = self.add([(self.focus, track)])
-            if accepted and self.pub_rack:
+            if accepted and (self.pub_rack or self.display_theme in CONSOLE_THEMES):
                 self.grid()
 
     def add(self, songs) -> bool:

@@ -57,6 +57,8 @@ THEME_NOTES = {
     'vinyl': 'Burgundy with warm gold highlights',
     'flipbook': 'Animated page turns and CDs',
     'pub': 'Four covers and printed track lists',
+    'starlight': 'Chrome, warm lights and spinning vinyl',
+    'orbit': 'Neon sleeves against a planetary horizon',
 }
 
 
@@ -274,7 +276,7 @@ class Setup(QDialog):
 
     def themes_page(self):
         page = self.page()
-        small = self.height() < 490
+        small = self.height() < 652
         if small:
             page.setContentsMargins(10, 6, 10, 6)
         row = QHBoxLayout()
@@ -292,7 +294,7 @@ class Setup(QDialog):
             image.setAccessibleName(title)
             image.setAccessibleDescription(THEME_NOTES[theme])
             image.setSizePolicy(ignore, ignore)
-            image.setMinimumSize(195, 42 if small else 58)
+            image.setMinimumSize(195, 30 if small else 44)
             choices.addWidget(image, 1)
             self.samples[theme] = image
         enlarged = QVBoxLayout()
@@ -313,7 +315,7 @@ class Setup(QDialog):
             if theme not in self.examples:
                 self.examples[theme] = preview(theme, QSize(800, 576))
                 item.setIcon(QIcon(self.examples[theme]))
-            w = max(1, min(item.width() - caption - 26, round((item.height() - 20) / .72)))
+            w = max(1, min(item.width() - caption - 26, round((item.height() - 12) / .72)))
             item.setIconSize(QSize(w, round(w * .72)))
         self.show_example()
 

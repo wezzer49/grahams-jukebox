@@ -12,7 +12,8 @@ BASE = APP_DIR
 DEFAULT_QUEUE_LIMIT = 3
 MAX_QUEUE_LIMIT = 10
 THEMES = {'classic': 'Classic', 'midnight': 'Midnight', 'vinyl': 'Vinyl',
-          'flipbook': 'Flipbook', 'pub': 'Original Pub'}
+          'flipbook': 'Flipbook', 'pub': 'Original Pub',
+          'starlight': 'Starlight', 'orbit': 'Orbit'}
 STATE = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'sk-jukebox-linux' / 'settings.json'
 K = Qt.Key
 _VIRTUAL = {8: K.Key_Backspace, 13: K.Key_Return, 27: K.Key_Escape, 33: K.Key_PageUp,

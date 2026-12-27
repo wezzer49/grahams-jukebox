@@ -6,10 +6,8 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPixmap
 
 from sk_config import BASE, DEFAULT_QUEUE_LIMIT, THEMES
-from sk_display import Display, SKINS
+from sk_display import Display, PAGE_THEMES, SKINS
 from sk_library import Album, Track, scan
-
-PAGE_THEMES = ('flipbook', 'pub')
 
 
 @lru_cache(maxsize=1)
@@ -85,7 +83,7 @@ def preview(theme, size: QSize) -> QPixmap:
 class FlipbookPreview:
     """A silent page turn drawn from the sample catalogue, independent of playback."""
     def __init__(self, theme='flipbook'):
-        from sk_flipbook import snapshot, slot_height
+        from sk_flipbook import snapshot, page_height
 
         self.theme = theme
         self.sample = sample = _Sample(theme)
@@ -93,9 +91,9 @@ class FlipbookPreview:
         self.ready = len(sample.albums) > sample.config['page_size']
         if not self.ready:
             return
-        self.first = snapshot(sample, slot_height(800), 1.)
+        self.first = snapshot(sample, page_height(theme, 800), 1.)
         sample.focus = sample.page = sample.config['page_size']
-        self.second = snapshot(sample, slot_height(800), 1.)
+        self.second = snapshot(sample, page_height(theme, 800), 1.)
 
     def frame(self, elapsed):
         from sk_flipbook import body, deck

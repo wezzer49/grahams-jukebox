@@ -9,7 +9,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QLinearGradient, QPaint
                            QPen, QPixmap)
 
 from sk_disc import draw_disc
-from sk_display import LEFT, MID, RIGHT, clock_text
+from sk_display import CONSOLE_THEMES, LEFT, MID, PAGE_THEMES, RIGHT, clock_text
 from sk_turn import turn_sheet
 
 PAPER = '#f5efdd'
@@ -61,6 +61,10 @@ def label(p, box, text, size, color, bold=True, align=LEFT, *, mono=False, itali
 
 def slot_height(h):
     return round(h - TOP - 204)
+
+
+def page_height(theme, h):
+    return round(h - 182) if theme in CONSOLE_THEMES else slot_height(h)
 
 
 def slot_box(view, height, slot):
@@ -323,14 +327,19 @@ def print_pages(view, height, extension):
 
 
 def snapshot(view, height, extension):
-    result = QPixmap(WIDTH, height)
+    console = view.display_theme in CONSOLE_THEMES
+    result = QPixmap(1280 if console else WIDTH, height)
     previous = getattr(view, 'p', None)
     view.p = QPainter(result)
     regions, view.regions = view.regions, []
     try:
         view.p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         view.p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        print_pages(view, height, extension)
+        if console:
+            from sk_console import page
+            page(view, height, extension)
+        else:
+            print_pages(view, height, extension)
     finally:
         view.p.end()
         view.p = previous
@@ -339,6 +348,10 @@ def snapshot(view, height, extension):
 
 
 def body(view, h, motion=None):
+    if view.display_theme in CONSOLE_THEMES:
+        from sk_console import display
+        display(view, round(h - 182), motion)
+        return
     p = view.p
     height = slot_height(h)
     if view.pub_rack:
@@ -406,6 +419,10 @@ def title_offset(elapsed, overflow):
 
 
 def deck(view, h, status, motion=None):
+    if view.display_theme in CONSOLE_THEMES:
+        from sk_console import console_deck
+        console_deck(view, h, status, motion)
+        return
     p = view.p
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -459,12 +476,21 @@ def deck(view, h, status, motion=None):
     if not view.show_notice(Box(708, y+16, 240, 112), status):
         meter(p, view.audio.levels, 718, y+111)
     view.hit(Box(696, y+16, 261, 110), 'Pause')
+    waiting(view, y, motion, light)
+    p.fillRect(Box(26, y+144, 1228, 1), QColor('#3b4747'))
+    view.album_controls(Box(60, y+145, 1160, 36))
+    p.restore()
+
+
+def waiting(view, y, motion, light, ink=WHITE, muted=GREY, heading=LAMP):
+    """Three rows per page, with one clock for all overflowing titles."""
+    p = view.p
     first = motion.queue_start(view.queue) if motion else 0
     count, limit = len(view.queue), view.config['queue_limit']
     end = min(first + UP_NEXT_ROWS, count)
     capacity = f'{count}/{limit}' if count <= limit else f'{count} waiting'
-    label(p, Box(986, y+12, 152, 30), 'UP NEXT', 16, LAMP, spacing=1.7)
-    label(p, Box(1143, y+12, 109, 30), capacity, 18, WHITE, align=RIGHT, mono=True)
+    label(p, Box(986, y+12, 152, 30), 'UP NEXT', 16, heading, spacing=1.7)
+    label(p, Box(1143, y+12, 109, 30), capacity, 18, ink, align=RIGHT, mono=True)
     view.hit(Box(960, y+12, 310, 120), 'Track list')
     moving = []
     group = []
@@ -474,13 +500,13 @@ def deck(view, h, status, motion=None):
         face = _font(size, bold, False, False, 0)
         overflow = QFontMetricsF(face).horizontalAdvance(title) - box.width()
         if motion is None or overflow <= 0:
-            label(p, box, title, size, WHITE, bold)
+            label(p, box, title, size, ink, bold)
         else:
             moving.append((box, face, title, overflow))
             group.append((i, j, box.x(), box.y(), title))
 
     if not view.queue:
-        label(p, Box(986, y+49, 268, 38), 'Queue empty', 21, GREY, False)
+        label(p, Box(986, y+49, 268, 38), 'Queue empty', 21, muted, False)
     for n, (i, j) in enumerate(view.queue[first:end]):
         label(p, Box(986, y+45+n*27, 38, 26), f'{first+n+1}.', 16, light, mono=True)
         up_next(Box(1024, y+45+n*27, 231, 26), i, j, 18, False)
@@ -490,13 +516,10 @@ def deck(view, h, status, motion=None):
             p.save()
             p.setClipRect(box, Qt.ClipOperation.IntersectClip)
             p.setFont(face)
-            p.setPen(QColor(WHITE))
+            p.setPen(QColor(ink))
             p.drawText(Box(box.x()-progress*overflow, box.y(), box.width()+overflow+2,
                            box.height()), LEFT, title)
             p.restore()
-    p.fillRect(Box(26, y+144, 1228, 1), QColor('#3b4747'))
-    view.album_controls(Box(60, y+145, 1160, 36))
-    p.restore()
 
 
 @dataclass
@@ -510,6 +533,9 @@ class DiscDrop:
     def from_album(cls, view, song, slot=None):
         # Fix the take-off point before the user can turn another page.
         i = song[0]
+        if view.display_theme in CONSOLE_THEMES:
+            from sk_console import launch_box
+            return cls(song, slot, launch_box(view, i), time.monotonic())
         height = slot_height(view.logical_height)
         src = Box()
         if (view.mode == 'grid' or view.pub_rack) and i in view.visible:
@@ -538,7 +564,9 @@ class DiscDrop:
             if queued:
                 fade = min(1., (age-DISC_LAND)/QUEUE_GLOW)
                 p.setBrush(Qt.BrushStyle.NoBrush)
-                p.setPen(QPen(QColor(113, 226, 203, round(230*(1-fade))), 2))
+                color = QColor(view.skin.accent if view.display_theme in CONSOLE_THEMES else MINT)
+                color.setAlpha(round(230*(1-fade)))
+                p.setPen(QPen(color, 2))
                 radius = 10 + 9*fade
                 p.drawEllipse(end, radius, radius)
             return
@@ -549,6 +577,13 @@ class DiscDrop:
                 start = QPointF(-82, h-109)
                 size = 118
                 u = age/DISC_LAND
+            elif view.display_theme in CONSOLE_THEMES:
+                # Lift the disc towards the glass, even at the outermost sleeve.
+                # Delay its descent until the hub has cleared the centre label.
+                rise = 1 - (1 - min(1., age/.21))**3
+                size = src.width() * (.38 + .55*rise)
+                start = src.center() - QPointF(0, min(16., src.top()*.35)*rise)
+                u = max(0., (age-.21)/(DISC_LAND-.21))
             else:
                 # Slide out from under the clear lid before dropping to the deck.
                 size = src.width()*.96
@@ -573,7 +608,12 @@ class DiscDrop:
             p.rotate((-18 if queued else 18)*lift)
             p.scale(1., 1.-.24*lift)
             angle = (t-1)*360 + (0 if queued else view.audio.position*.105)
-            draw_disc(p, rect, view.cover(view.albums[self.song[0]].cover), angle)
+            artwork = view.cover(view.albums[self.song[0]].cover)
+            if view.display_theme in CONSOLE_THEMES:
+                from sk_console import platter
+                platter(p, view.display_theme, rect, artwork, angle)
+            else:
+                draw_disc(p, rect, artwork, angle)
         finally:
             p.restore()
 
@@ -591,6 +631,8 @@ class Motion:
     def reset(self):
         self.timer.stop()
         self.audio.stop_page_turn()
+        self.grid_cache = None
+        self.lights_at = 0.
         self.title_group = ()
         self.title_start = 0.
         self.queue_items = ()
@@ -639,14 +681,14 @@ class Motion:
 
     @staticmethod
     def key(view):
-        return view.mode, view.page, view.focus, view.row, slot_height(view.logical_height)
+        return view.display_theme, view.mode, view.page, view.focus, view.row, page_height(view.display_theme, view.logical_height)
 
     def before(self, view):
-        if view.display_theme not in ('flipbook', 'pub') or view.mode not in ('grid', 'full', 'queue'):
+        if view.display_theme not in PAGE_THEMES or view.mode not in ('grid', 'full', 'queue'):
             return None
         if view.mode == 'queue' and len(view.queue) <= view.list_rows:
             return None
-        height = slot_height(view.logical_height)
+        height = page_height(view.display_theme, view.logical_height)
         if self.new and self.target == self.key(view):
             return self.new
         return snapshot(view, height, self.extension)
@@ -657,21 +699,21 @@ class Motion:
         # A held key can repeat faster than the paper can move. Replace the
         # destination without restarting the whole fold on every repeat.
         continuing = busy and direction == self.direction and self.progress < .45 and self.old is not None
-        self.new = snapshot(view, old.height(), .12)
+        self.new = snapshot(view, old.height(), 1. if view.display_theme in CONSOLE_THEMES else .12)
         if not continuing:
             self.old = old
             self.duration = .34 if busy else .66
             self.start = time.monotonic()
             self.progress = 0.
-            if view.config['page_sound']:
+            if view.config['page_sound'] and view.display_theme not in CONSOLE_THEMES:
                 self.audio.page_turn()
         self.direction = direction
         self.target = self.key(view)
-        self.slide_at = self.start+self.duration
+        self.slide_at = 0. if view.display_theme in CONSOLE_THEMES else self.start+self.duration
         self.timer.start()
 
     def slide(self, view):
-        if view.display_theme in ('flipbook', 'pub') and view.albums:
+        if view.display_theme in PAGE_THEMES and view.albums:
             self.old = self.new = None
             self.slide_at = time.monotonic()
             self.timer.start()
@@ -682,12 +724,12 @@ class Motion:
 
     def load(self, view):
         self.playing = None
-        if view.display_theme in ('flipbook', 'pub') and view.current:
+        if view.display_theme in PAGE_THEMES and view.current:
             self.playing = DiscDrop.from_album(view, view.current)
             self.timer.start()
 
     def enqueue(self, view, slot):
-        if view.display_theme in ('flipbook', 'pub'):
+        if view.display_theme in PAGE_THEMES:
             self.drops.append(DiscDrop.from_album(view, view.queue[slot], slot))
             self.timer.start()
 

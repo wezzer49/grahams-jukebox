@@ -46,8 +46,14 @@ _FLIPBOOK = _Skin(
     selected='#ff965c')
 _PUB = _Skin(background='#180e0a', panel='#271e17', text='#fff8de', muted='#dbc59c',
              rule='#776144', accent='#f6c880', selected='#f5d391')
+_STARLIGHT = _Skin(background='#191114', panel='#152527', text='#fff3d3', muted='#efd2a7',
+                   rule='#876950', accent='#ffd585', selected='#3ad8c4', progress='#e43440')
+_ORBIT = _Skin(background='#04081a', panel='#101c37', text='#fffaff', muted='#bed4f5',
+              rule='#384e76', accent='#46f3ff', selected='#9ceaff', progress='#bd8bff')
+CONSOLE_THEMES = ('starlight', 'orbit')
+PAGE_THEMES = ('flipbook', 'pub', *CONSOLE_THEMES)
 SKINS = {'classic': _CLASSIC, 'midnight': _MIDNIGHT, 'vinyl': _VINYL,
-         'flipbook': _FLIPBOOK, 'pub': _PUB}
+         'flipbook': _FLIPBOOK, 'pub': _PUB, 'starlight': _STARLIGHT, 'orbit': _ORBIT}
 
 A = Qt.AlignmentFlag
 LEFT = A.AlignLeft | A.AlignVCenter
@@ -96,7 +102,7 @@ class SettingsButton(QToolButton):
         player = self.parentWidget()
         scale, left, top = player.transform_values()
         theme = player.theme_preview or player.config['theme']
-        offset = 19 if theme in ('flipbook', 'pub') else 30
+        offset = 19 if theme in PAGE_THEMES else 30
         x = left + 1248 * scale
         y = top + scale * (player.logical_height - offset)
         side = max(26, min(38, round(36 * scale)))
@@ -189,7 +195,7 @@ class Display:
             p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
             self.p = p
             h = self.logical_height
-            flip = self.display_theme in ('flipbook', 'pub') and self.mode != 'saver'
+            flip = self.display_theme in PAGE_THEMES and self.mode != 'saver'
             if flip:
                 from sk_flipbook import body
                 now = time.monotonic()
@@ -501,7 +507,7 @@ class Display:
 
     def footer(self, y):
         skin = self.skin
-        if skin is _FLIPBOOK or skin is _PUB:
+        if self.display_theme in PAGE_THEMES:
             from sk_flipbook import deck
             deck(self, y+172, self.status_line(), getattr(self, 'motion', None))
             return

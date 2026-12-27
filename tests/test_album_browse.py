@@ -16,6 +16,7 @@ from sk_display import font
 import sk_flipbook
 from sk_jukebox import Jukebox
 import sk_pub
+import sk_orbit
 
 
 class AlbumBrowserTests(unittest.TestCase):
@@ -47,11 +48,13 @@ class AlbumBrowserTests(unittest.TestCase):
     def paint(self):
         box = self.box
         with patch.object(box, 'text', wraps=box.text) as text, \
+                patch.object(sk_orbit, 'number', wraps=sk_orbit.number) as orbit, \
                 patch.object(sk_pub, 'label', wraps=sk_pub.label) as card, \
                 patch.object(sk_flipbook, 'label', wraps=sk_flipbook.label) as label:
             box.grab()
         # The grid caption takes precedence over a title printed on a blank sleeve.
         return ({c.args[2]: c.args[1] for c in label.call_args_list}
+                | {c.args[2]: c.args[1] for c in orbit.call_args_list}
                 | {c.args[2]: c.args[1] for c in card.call_args_list}
                 | {c.args[1]: c.args[0] for c in text.call_args_list})
 

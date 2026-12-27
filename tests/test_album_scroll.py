@@ -335,6 +335,9 @@ class AlbumScrollTests(unittest.TestCase):
                 if theme == 'pub':
                     self.assertEqual((b.mode, b.row, b.digits), ('grid', 0, ''))
                     self.assertEqual(b._body_hits, 4)  # Both sleeves and both cards.
+                elif theme in ('orbit', 'starlight'):
+                    self.assertEqual((b.mode, b.row, b.digits), ('grid', 0, ''))
+                    self.assertEqual(b._body_hits, 2)
                 else:
                     self.assertEqual((b.mode, b.row, b.digits), ('full', count-1, '001'))
                     self.assertEqual(b._body_hits, 1)
