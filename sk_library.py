@@ -20,6 +20,18 @@ class Album:
     tracks: list[Track]
     cover: Path | None = None
 
+    @property
+    def has_artist(self):
+        return self.artist.strip().casefold() not in {"", "various", "various artists", "unknown artist"}
+
+    @property
+    def caption(self) -> tuple[str, str]:
+        """Keep the catalogue title intact for search, sorting and export."""
+        if self.has_artist:
+            return self.artist, self.title
+        match = _EDITION.fullmatch(self.title.strip())
+        return match.groups() if match else (self.title, "")
+
 
 def next_on_album(albums, current, bad):
     """Find the next playable track without crossing the album boundary."""
@@ -43,6 +55,9 @@ _COVERS = ("folder.jpg", "folder.bmp", "*front*.jpg", "*front*.bmp",
 _MAX_COVER = 16 * 1024 * 1024
 _PREFIX = re.compile(r"^[0-9]{1,3}(?:\s*[-._–—]\s*|\s+)(?=\S)")
 _DISC = re.compile(r"(?:cd|disc|disk)[ _-]*[0-9]+", re.I)
+_EDITION = re.compile(
+    r"(.+?)\s+((?:(?:vol(?:ume)?\.?|no\.?)\s*)?[0-9]{1,3}(?:\s+"
+    r"(?:cd|disc|disk)\s*[0-9]+)?|(?:cd|disc|disk)\s*[0-9]+)", re.I)
 
 
 def _natural(name: str):
@@ -73,6 +88,29 @@ def _tags(reader, path: Path) -> dict[str, str]:
     except Exception:
         # A corrupt tag or a drive removed mid-scan shouldn't hide other tracks.
         return {}
+
+
+def fill_missing_artists(albums: list[Album]) -> None:
+    """Enrich folder labels after sorting, without changing any selection codes."""
+    reader = None
+    for album in albums:
+        if album.has_artist or not album.tracks:
+            continue
+        if reader is None:
+            reader = _tag_reader()
+            if reader is None:
+                return
+        info = [_tags(reader, track.path) for track in album.tracks]
+        # A shared album artist takes precedence over individual collaborators.
+        # Without one, require an artist on every track and unanimous agreement.
+        field = "albumartist" if any(t.get("albumartist") for t in info) else "artist"
+        artist = info[0].get(field, "")
+        if not artist or any(t.get(field, "").casefold() != artist.casefold() for t in info):
+            continue
+        # Some compilation tags repeat the folder name with a release year.
+        name = re.sub(r"^\d{4}\s*[-–—]\s*", "", artist)
+        if name.casefold() != album.title.strip().casefold():
+            album.artist = artist
 
 
 def _number(value: str) -> int:

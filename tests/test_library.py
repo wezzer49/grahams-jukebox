@@ -44,6 +44,44 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(albums[3].tracks[0].title, "1984")
         self.assertEqual([t.title for t in albums[4].tracks], ["Single One", "Single Two"])
 
+    def test_fill_artists_preserves_folder_titles_and_selection_order(self):
+        for folder in ("First", "Second", "Band/Record"):
+            self.add(f"{folder}/02 - Later.mp3")
+            self.add(f"{folder}/01 - Earlier.mp3")
+        albums = library.scan([self.root])
+
+        def read(path, easy):
+            tags = {"album": ["Wrong title"], "title": ["Wrong song"], "artist": ["Zed"]}
+            if path.parent.name == "Second":
+                tags.update(albumartist=["Ace"], artist=[path.stem])
+            return SimpleNamespace(tags=tags)
+
+        with patch.object(library, "_tag_reader", return_value=read):
+            library.fill_missing_artists(albums)
+        self.assertEqual([a.caption for a in albums],
+                         [("Band", "Record"), ("Zed", "First"), ("Ace", "Second")])
+        for album in albums:
+            self.assertEqual([t.title for t in album.tracks], ["Earlier", "Later"])
+
+    def test_unreliable_artist_tags_leave_numbered_compilation_intact(self):
+        self.add("Sampler 23/01.mp3")
+        self.add("Sampler 23/02.mp3")
+        for artists in (("A", "B"), ("A", None), ("2001 - Sampler 23",) * 2):
+            with self.subTest(artists=artists), patch.object(library, "_tag_reader") as reader:
+                reader.return_value.side_effect = [
+                    SimpleNamespace(tags={"artist": [name]}) if name else ValueError() for name in artists]
+                albums = library.scan([self.root])
+                library.fill_missing_artists(albums)
+                self.assertEqual(albums[0].caption, ("Sampler", "23"))
+                self.assertEqual(albums[0].title, "Sampler 23")
+
+    def test_compilation_captions_keep_discs_with_editions_and_years_in_titles(self):
+        for title, expected in (("Sampler 23 CD 2", ("Sampler", "23 CD 2")),
+                                ("Sampler Disc 1", ("Sampler", "Disc 1")),
+                                ("Live 2001", ("Live 2001", ""))):
+            self.assertEqual(library.Album("Various Artists", title, []).caption, expected)
+        self.assertEqual(library.Album("Band", "Record 23", []).caption, ("Band", "Record 23"))
+
     def test_artwork_priority_across_discs_and_ancestors(self):
         self.add("folder.jpg")
         self.add("Artist/Unrelated/song.mp3")

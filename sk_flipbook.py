@@ -206,8 +206,9 @@ def spread(view, height, extension):
     case(view, i, box, extension, -115*(1-extension))
     y = box.bottom()+26
     tx = album_id(view, i, 42, y+6, True)
-    label(p, Box(tx, y, 566-tx, 35), album.artist, 31, INK, spacing=-.6)
-    label(p, Box(tx, y+35, 566-tx, 30), album.title, 24, FAINT, False)
+    heading, detail = album.caption
+    label(p, Box(tx, y, 566-tx, 35), heading, 31, INK, spacing=-.6)
+    label(p, Box(tx, y+35, 566-tx, 30), detail, 24, FAINT, False)
     view.hit(Box(LEFT_EDGE, TOP, SPINE-30, height), 'Back')
     count = len(album.tracks)
     x, w = SPINE+51, SPINE-87
@@ -273,8 +274,9 @@ def song_index(view, height):
                 album = view.albums[items[view.row][0]]
                 s = min(320, height-129)
                 case(view, items[view.row][0], Box(x+(w-s*1.3)/2, (height-s-90)/2, s, s), 1., 0)
-                label(p, Box(x, (height+s)/2-20, w, 38), album.artist, 26, INK, align=MID)
-                label(p, Box(x, (height+s)/2+18, w, 30), album.title, 20, FAINT, False, MID)
+                heading, detail = album.caption
+                label(p, Box(x, (height+s)/2-20, w, 38), heading, 26, INK, align=MID)
+                label(p, Box(x, (height+s)/2+18, w, 30), detail, 20, FAINT, False, MID)
             break
         title = 'Play queue' if queue else 'Singles'
         label(p, Box(x, 12, 290, 40), title, 26, INK)
@@ -368,11 +370,9 @@ def brand(view, h):
         if view.mode in ('singles', 'queue'):
             length = len(view.queue if view.mode == 'queue' else view.songs)
             page, total = view.row//view.list_rows+1, max(1, math.ceil(length/view.list_rows))
-        elif len(view.albums) <= 4:
-            page, total = 1, 1
         else:
-            step = view.config['step']
-            page, total = view.page//step+1, math.ceil(len(view.albums)/step)
+            size = view.config['page_size']
+            page, total = view.page//size+1, max(1, math.ceil(len(view.albums)/size))
         label(p, Box(825, 10, 290, 61), f'PAGE  {page:02} / {total:02}', 19, WHITE, align=RIGHT, mono=True, spacing=.5)
     for x, side, action in [(1134, -1, 'Previous page'), (1198, 1, 'Next page')]:
         rect = Box(x, 18, 54, 46)
@@ -433,6 +433,16 @@ def meter(p, levels, x, y):
     p.restore()
 
 
+def title_offset(elapsed, overflow):
+    """Read the start and end for two seconds each, then glide back."""
+    speed, rest = 32., 2.
+    half = rest + overflow / speed
+    phase = elapsed % (2 * half)
+    if phase <= half:
+        return max(0., (phase-rest) * speed)
+    return min(overflow, (2 * half-phase) * speed)
+
+
 def deck(view, h, status, motion=None):
     p = view.p
     p.save()
@@ -459,7 +469,8 @@ def deck(view, h, status, motion=None):
         label(p, Box(192, y+12, 309, 30), 'PAUSED' if paused else 'NOW PLAYING', 15, accent, spacing=1.5)
         label(p, Box(515, y+11, 156, 30), view.code(view.current), 17, GREY, align=RIGHT, mono=True)
         label(p, Box(171, y+37, 500, 36), a.tracks[j].title, 30, WHITE, spacing=-.55)
-        label(p, Box(172, y+73, 499, 27), a.artist + '   /   ' + a.title, 19, GREY, False)
+        credit = a.artist + '   /   ' + a.title if a.has_artist else a.title
+        label(p, Box(172, y+73, 499, 27), credit, 19, GREY, False)
         label(p, Box(172, y+100, 79, 28), clock_text(view.audio.position), 17, WHITE, mono=True)
         label(p, Box(590, y+100, 81, 28), clock_text(view.audio.duration), 17, GREY, align=RIGHT, mono=True)
         bar = Box(238, y+111, 367, 6)
@@ -491,19 +502,43 @@ def deck(view, h, status, motion=None):
     label(p, Box(986, y+12, 152, 30), 'UP NEXT', 16, LAMP, spacing=1.7)
     label(p, Box(1143, y+12, 109, 30), f'{len(view.queue)}/{QUEUE_LIMIT}', 18, WHITE, align=RIGHT, mono=True)
     view.hit(Box(960, y+12, 310, 120), 'Track list')
+    # Keep each row's clock independent. Adding a song must not restart
+    # a title above it, and a newly promoted row starts at the beginning.
+    now = time.monotonic()
+    starts = {}
+
+    def up_next(box, i, j, size, bold):
+        title = view.albums[i].tracks[j].title
+        face = _font(size, bold, False, False, 0)
+        width = QFontMetricsF(face).horizontalAdvance(title)
+        if motion is None or width <= box.width():
+            label(p, box, title, size, WHITE, bold)
+            return
+        key = i, j, title, box.x(), box.y()
+        starts[key] = motion.title_starts.get(key, now)
+        shift = title_offset(now - starts[key], width - box.width())
+        p.save()
+        p.setClipRect(box, Qt.ClipOperation.IntersectClip)
+        p.setFont(face)
+        p.setPen(QColor(WHITE))
+        p.drawText(Box(box.x()-shift, box.y(), width+2, box.height()), LEFT, title)
+        p.restore()
+
     if not view.queue:
         following = next_on_album(view.albums, view.current, view.bad)
         if following:
             i, j = following
             label(p, Box(986, y+45, 268, 25), 'Next on this album', 17, GREY, False)
-            label(p, Box(986, y+72, 268, 31), view.albums[i].tracks[j].title, 20, WHITE)
+            up_next(Box(986, y+72, 268, 31), i, j, 20, True)
         else:
             label(p, Box(986, y+49, 268, 38), 'Queue empty', 21, GREY, False)
     for n, (i, j) in enumerate(view.queue[:QUEUE_LIMIT]):
         code = view.code((i, j))
         w = max(61, len(code)*11+9)
         label(p, Box(986, y+45+n*27, w, 26), code, 16, GREY, mono=True)
-        label(p, Box(986+w, y+45+n*27, 269-w, 26), view.albums[i].tracks[j].title, 18, WHITE, False)
+        up_next(Box(986+w, y+45+n*27, 269-w, 26), i, j, 18, False)
+    if motion is not None:
+        motion.title_starts = starts
     p.fillRect(Box(26, y+144, 1228, 1), QColor('#3b4747'))
     if view.mode in ('singles', 'queue') and not view.message:
         action = 'Remove highlighted song' if view.mode == 'queue' else 'Add highlighted song'
@@ -525,6 +560,7 @@ class Motion:
     def reset(self):
         self.timer.stop()
         self.audio.stop_page_turn()
+        self.title_starts = {}
         self.old = self.new = self.flight = self.origin = None
         self.progress = self.extension = 1.
         self.start = self.slide_at = self.fly_at = 0.

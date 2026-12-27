@@ -13,7 +13,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from sk_cabinet import DEFAULTS
-from sk_config import defaults, save
+from sk_config import THEMES, defaults, load, save
 from sk_jukebox import Jukebox
 
 
@@ -186,18 +186,53 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual((box.row, box.queue), (5, [(0, 4), (0, 5)]))
         self.fields("1", "__")
 
-    def test_clear_returns_to_page_19_even_when_an_album_spans_two_pages(self):
+    def test_five_albums_fill_two_distinct_pages_in_every_theme(self):
+        box = self.open_player([2] * 5)
+        for theme in THEMES:
+            with self.subTest(theme=theme):
+                box.configure(dict(box.config, theme=theme))
+                self.assertEqual(box.visible, [0, 1, 2, 3])
+                QTest.keyClick(box, K.Key_Right)
+                self.assertEqual((box.visible, box.focus), ([4], 4))
+                if theme == 'flipbook':
+                    import sk_flipbook
+                    with patch.object(sk_flipbook, 'label', wraps=sk_flipbook.label) as label:
+                        box.grab()
+                    self.assertIn('PAGE  02 / 02', [call.args[2] for call in label.call_args_list])
+                QTest.keyClick(box, K.Key_F2)
+                self.assertEqual(box.mode, "grid")
+                self.digits("5")
+                self.assertEqual((box.mode, box.focus), ("full", 4))
+                QTest.keyClick(box, K.Key_C)
+                self.assertEqual((box.visible, box.focus), ([4], 4))
+                QTest.keyClick(box, K.Key_Right)
+                self.assertEqual(box.visible, [0, 1, 2, 3])
+                QTest.keyClick(box, K.Key_Left)
+                self.assertEqual(box.visible, [4])
+
+    def test_old_overlap_setting_defaults_to_four_and_new_page_size_persists(self):
+        state = Path(self.enterContext(TemporaryDirectory())) / 'settings.json'
+        state.write_text('{"step": 2, "volume": 35}')
+        config, _, _ = load(state)
+        self.assertEqual((config["page_size"], config["volume"]), (4, 35))
+        self.assertNotIn("step", config)
+        save(state, dict(config, page_size=2), [])
+        self.assertEqual(load(state)[0]["page_size"], 2)
+        save(state, dict(config, page_size=0), [])
+        self.assertEqual(load(state)[0]["page_size"], 4)
+
+    def test_clear_returns_to_page_19_with_either_page_size(self):
         box = self.open_player([2] * 80)
-        for step in (2, 4):
-            with self.subTest(step=step):
-                box.config["step"] = step
+        for size in (2, 4):
+            with self.subTest(size=size):
+                box.config["page_size"] = size
                 box.page = box.focus = 0
                 box.grid()
                 for _ in range(18):
                     QTest.keyClick(box, K.Key_Right)
-                page = 18 * step
+                page = 18 * size
                 self.assertEqual(box.page, page)
-                # The last sleeve also appears on the next page at step two.
+                self.assertEqual(box.visible, list(range(page, page + size)))
                 album = box.visible[-1]
                 self.digits(box.number(album) + "02")
                 self.select()

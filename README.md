@@ -24,6 +24,14 @@ Use the setup wizard to teach the cabinet keys and choose Classic, Midnight, Vin
 
 Settings and the saved queue live in `$XDG_CONFIG_HOME/sk-jukebox-linux/`, normally `~/.config/sk-jukebox-linux/`.
 
+## Browse albums
+
+Each album appears once as you turn the pages. The last page shows only the remaining albums. Choose two or four covers under **Player → Albums per page**. The default is four.
+
+The artist appears above the album title. With folder names enabled, the player checks for a consistent artist in the audio tags when the folder gives no artist. This keeps folder titles and selection numbers intact. Numbered compilations show the series above the edition and disc.
+
+In Flipbook, long titles in **Up Next** start scrolling sideways after two seconds. They pause at the end and return to the start. Short titles and song numbers stay still.
+
 ## Browse long track lists
 
 Open an album and leave the controls idle for two seconds. A list that extends beyond the screen scrolls down, pauses at the end, then returns to the top. Short lists stay still. Use the arrows or type the track number to take control. The scrolling itself never picks a song.

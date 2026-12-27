@@ -326,7 +326,7 @@ class SetupTests(unittest.TestCase):
         self.assertFalse(box.digits)
         self.assertEqual(box.queue, [(0, 1)])
         self.press(K.Key_D)
-        self.assertEqual(box.page, 2)
+        self.assertEqual((box.page, box.visible), (4, [4, 5, 6, 7]))
         QTest.keyPress(box, K.Key_M)  # Cabinet 9 is entered on key down.
         self.assertEqual(box.digits, '9')
         QTest.keyRelease(box, K.Key_M)

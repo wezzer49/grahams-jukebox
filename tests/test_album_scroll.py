@@ -6,11 +6,12 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEventLoop, QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from sk_config import THEMES, defaults, save
+from sk_flipbook import title_offset
 from sk_jukebox import Jukebox
 from sk_scroll import TrackScroll
 
@@ -18,6 +19,10 @@ K = Qt.Key
 
 
 class TrackScrollTests(unittest.TestCase):
+    def test_up_next_lingers_at_both_ends_and_returns(self):
+        self.assertEqual([title_offset(t, 64) for t in range(10)],
+                         [0, 0, 0, 32, 64, 64, 64, 32, 0, 0])
+
     def test_scroll_pauses_and_reverses_at_complete_rows(self):
         scroll = TrackScroll()
         self.assertEqual(scroll.rows(17, 15, 33, 0), (0, 15, 0))
@@ -55,9 +60,13 @@ class AlbumScrollTests(unittest.TestCase):
         self.addCleanup(b.close)
         b.resize(1280, 720)
         b.show()
+        # Let the background indexer import the optional tag reader on slower boards.
         deadline = time.monotonic() + 5
         while b.worker and time.monotonic() < deadline:
-            QTest.qWait(10)
+            loop = QEventLoop()
+            QTimer.singleShot(10, loop.quit)
+            loop.exec()
+        self.assertIsNone(b.worker)
         self.assertEqual([len(a.tracks) for a in b.albums], [40, 4])
         b.clock.stop()
         self.now = 100.
@@ -76,6 +85,43 @@ class AlbumScrollTests(unittest.TestCase):
         for _ in range(round(seconds * 20)):
             self.now += .05
             self.box.tick()
+
+    def test_up_next_scrolls_only_overflowing_titles_and_keeps_codes_still(self):
+        b = self.box
+        b.config['theme'] = 'flipbook'
+        b.albums[0].tracks[0].title = 'Long title ' * 8
+        b.albums[0].tracks[2].title = 'Another long title ' * 6
+        b.queue = [(0, 0), (0, 1), (0, 2)]
+        self.enterContext(patch('sk_flipbook.time', SimpleNamespace(monotonic=lambda: self.now)))
+        start = b.grab().toImage()
+        self.assertEqual(len(b.motion.title_starts), 2)
+        self.now += 1.9
+        self.assertEqual(start.copy(986, 582, 269, 82), b.grab().toImage().copy(986, 582, 269, 82))
+        self.now += 2
+        with patch.object(b, 'update') as update:
+            b.tick()  # A restored queue also scrolls before playback starts.
+            update.assert_called_once()
+        later = b.grab().toImage()
+        for x, y, w, h, same in [(986, 582, 61, 82, True), (1047, 583, 208, 26, False),
+                                (1047, 610, 208, 26, True), (1047, 637, 208, 26, False)]:
+            self.assertEqual(start.copy(x, y, w, h) == later.copy(x, y, w, h), same)
+        b.queue.pop(0)
+        b.grab()
+        self.assertEqual(list(b.motion.title_starts.values()), [self.now])
+        b.queue.clear()
+        b.grab()
+        self.assertFalse(b.motion.title_starts)
+
+    def test_next_on_album_scrolls_when_queue_is_empty(self):
+        b = self.box
+        b.config['theme'] = 'flipbook'
+        b.current = (0, 0)
+        b.albums[0].tracks[1].title = 'Long following track ' * 5
+        b.grab()
+        self.assertEqual(len(b.motion.title_starts), 1)
+        b.queue = [(1, 0)]
+        b.grab()
+        self.assertFalse(b.motion.title_starts)
 
     def test_long_albums_scroll_without_changing_selection_and_short_albums_stay_still(self):
         b = self.box

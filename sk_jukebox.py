@@ -21,7 +21,7 @@ from sk_config import BASE, QUEUE_LIMIT, STATE, load, save
 from sk_display import Display, SettingsButton
 from sk_flipbook import Motion
 from sk_greeting import StartupGreeting
-from sk_library import next_on_album, scan
+from sk_library import fill_missing_artists, next_on_album, scan
 from sk_options import Options
 from sk_import_ui import mounted_media
 from sk_routing import AudioRoute
@@ -43,6 +43,8 @@ class Indexer(QThread):
     def run(self):
         try:
             self.albums = scan(self.roots, use_tags=self.use_tags)
+            if not self.use_tags:
+                fill_missing_artists(self.albums)
             if not self.albums and self.fallback:
                 self.albums = scan([BASE / 'Demo Music'])
                 self.demo = bool(self.albums)
@@ -250,6 +252,12 @@ class Jukebox(Display, QWidget):
             scale, _, top = self.transform_values()
             y = int(top + (self.logical_height - 177) * scale)
             self.update(0, y, self.width(), self.height() - y)
+        elif self.motion.title_starts and not self.motion.timer.isActive():
+            # Restored and paused queues still need to reveal long titles.
+            scale, left, top = self.transform_values()
+            x = int(left + 980 * scale)
+            y = int(top + (self.logical_height - 140) * scale)
+            self.update(x, y, self.width() - x, self.height() - y)
 
     def notice(self, text, duration=3):
         self.message = text
@@ -273,16 +281,14 @@ class Jukebox(Display, QWidget):
 
     @property
     def visible(self):
-        n = len(self.albums)
-        if n <= 4:
-            return list(range(n))
-        return [(self.page + slot) % n for slot in range(4)]
+        end = min(self.page + self.config['page_size'], len(self.albums))
+        return list(range(self.page, end))
 
     def grid(self):
         self.invalid = ''
         self.mode, self.digits, self.row = 'grid', '', 0
-        if self.albums and self.focus not in self.visible:
-            self.page = self.focus // self.config['step'] * self.config['step'] if len(self.albums) > 4 else 0
+        size = self.config['page_size']
+        self.page = self.focus // size * size
         self.update()
 
     def full(self, i):
@@ -313,10 +319,9 @@ class Jukebox(Display, QWidget):
         elif self.mode in ('singles', 'queue', 'help'):
             self.move(direction * self.list_rows)
         else:
-            if len(self.albums) > 4:
-                step = self.config['step']
-                self.page = (self.page + step * direction) % (math.ceil(len(self.albums) / step) * step)
-            self.focus = self.page
+            size = self.config['page_size']
+            pages = math.ceil(len(self.albums) / size)
+            self.focus = ((self.page // size + direction) % pages) * size
             self.grid()
         self.motion.turn(self, old, direction, busy)
 

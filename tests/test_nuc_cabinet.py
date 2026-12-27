@@ -45,7 +45,7 @@ class CabinetStartupTests(unittest.TestCase):
         self.state = root / "settings.json"
         config, _ = defaults()
         config.update(roots=[str(root / "Music")], demo=True, usb=False, setup_done=False,
-                      fullscreen=False, spotify_enabled=False, theme="classic", step=2, auto=False)
+                      fullscreen=False, spotify_enabled=False, theme="classic", page_size=2, auto=False)
         save(self.state, config, [])
 
     def wait(self, ready):
@@ -184,6 +184,7 @@ class CabinetStartupTests(unittest.TestCase):
         box = self.open_player(first=False)
         self.press(NEXT)
         self.assertEqual(box.page, 2)
+        self.assertEqual(box.visible, [2, 3])
         self.press(PREV)
         self.assertEqual(box.page, 0)
         self.press(DIGITS["0"], DIGITS["1"])

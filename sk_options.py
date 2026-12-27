@@ -246,12 +246,12 @@ class Options(QDialog):
         page = self._page("Player")
         page.addWidget(_label("Browsing", True))
         row = QHBoxLayout()
-        row.addWidget(QLabel("Albums per page turn"))
+        row.addWidget(QLabel("Albums per page"))
         self.step = QComboBox()
-        self.step.setAccessibleName("Albums per page turn")
+        self.step.setAccessibleName("Albums per page")
         for count in (2, 4):
             self.step.addItem(str(count), count)
-        self.step.setCurrentIndex(0 if self.config.get("step") == 2 else 1)
+        self.step.setCurrentIndex(0 if self.config.get("page_size") == 2 else 1)
         row.addWidget(self.step)
         row.addStretch()
         row.addWidget(_button("Choose theme…", lambda: self.tabs.setCurrentIndex(self.themes_tab)))
@@ -472,7 +472,7 @@ class Options(QDialog):
         self.sound.save(self.config)
         self.config.update({key: box.isChecked() for key, box in self.checks.items()})
         self.config["roots"] = [self.folders.item(i).text() for i in range(self.folders.count())]
-        self.config["step"] = self.step.currentData()
+        self.config["page_size"] = self.step.currentData()
         self.config["bindings"] = {name: code for name, code in self.keys.items()
                                    if self.defaults[name] != code}
         super().accept()

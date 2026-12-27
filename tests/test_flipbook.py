@@ -36,7 +36,7 @@ class FlipbookTests(unittest.TestCase):
         self.music.mkdir()
         self.state = root / "settings.json"
         config, _ = defaults()
-        config.update(roots=[str(self.music)], theme="flipbook", demo=True, step=2, auto=False,
+        config.update(roots=[str(self.music)], theme="flipbook", demo=True, page_size=2, auto=False,
                       usb=False, fullscreen=False, spotify_enabled=True,
                       cabinet=DEFAULTS | {"Previous page": int(PREVIOUS), "Next page": int(NEXT)})
         save(self.state, config, [])
@@ -90,21 +90,21 @@ class FlipbookTests(unittest.TestCase):
 
     def test_learned_arrows_repeat_and_wrap_before_animation_finishes(self):
         box = self.box
-        for step in (2, 4):
-            with self.subTest(step=step):
-                box.configure(dict(box.config, step=step))
+        for size in (2, 4):
+            with self.subTest(size=size):
+                box.configure(dict(box.config, page_size=size))
                 self.turn(PREVIOUS)
-                self.assertEqual((box.page, box.visible), (8, [8, 9, 0, 1]))
+                self.assertEqual((box.page, box.visible), (8, [8, 9]))
                 self.repeat(PREVIOUS)
-                self.assertEqual(box.page, 8 - step)
+                self.assertEqual(box.page, 8 - size)
                 QTest.keyClick(box, NEXT)
                 self.assertEqual(box.page, 8)
                 self.repeat(NEXT)
                 self.assertEqual(box.page, 0)
                 self.repeat(NEXT)
-                self.assertEqual((box.page, box.focus), (step, step))
+                self.assertEqual((box.page, box.focus), (size, size))
                 self.settled()
-                self.assertEqual(box.visible, list(range(step, step + 4)))
+                self.assertEqual(box.visible, list(range(size, size * 2)))
 
     def test_number_entry_during_turn_and_queue_during_disc_flight(self):
         box = self.box
@@ -143,7 +143,7 @@ class FlipbookTests(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(box.grab().size(), box.size())
         self.settled()
-        self.assertEqual(box.visible, [2, 3, 4, 5])
+        self.assertEqual(box.visible, [2, 3])
         self.turn(PREVIOUS)
         box.configure(dict(box.config, theme="classic"))
         self.settled()

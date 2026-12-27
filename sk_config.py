@@ -46,7 +46,8 @@ def defaults(path=None):
                   greeting='ready' if (BASE / 'Greetings/ready.wav').is_file() else 'off',
                   setup_done=False, spotify_enabled=False, theme='classic', page_sound=True, cabinet={},
                   tags=yes('Directories', 'UseID3Tags', fallback=False),
-                  step=ini.getint('Display', 'ScrollBy', fallback=2),
+                  # The old step only controlled overlap, not the number of covers.
+                  page_size=4,
                   whole=yes('Display', 'DisplayAllTracks', fallback=False) or
                         yes('Display', 'StillUseAllTracks', fallback=True),
                   auto=yes('General', 'AutoAccept', fallback=False),
@@ -77,7 +78,7 @@ def load(path):
         config['greeting'] = 'ready'
     if config['theme'] not in THEMES:
         config['theme'] = 'classic'
-    config['step'] = 4 if config['step'] == 4 else 2
+    config['page_size'] = 2 if config['page_size'] == 2 else 4
     overrides = {k: v for k, v in config['bindings'].items() if k in bindings and
                  isinstance(v, int) and 0 < v < K.Key_unknown and
                  not K.Key_0 <= v <= K.Key_9 and v != K.Key_F12}

@@ -22,7 +22,7 @@ class _Sample(Display):
     """A fixed moment in the demo catalogue, independent of the live player."""
 
     def __init__(self, theme):
-        self.config = dict(theme=theme, step=2, whole=True)
+        self.config = dict(theme=theme, page_size=4, whole=True)
         self.page = self.row = 0
         self.mode = 'grid'
         self.digits = ''
@@ -30,7 +30,6 @@ class _Sample(Display):
         self.random_on = False
         self.skin = SKINS.get(theme, SKINS['classic'])
         self.albums = _examples()
-        self.visible = list(range(min(4, len(self.albums))))
         self.focus = 0
         self.current = (0, 0) if self.albums else None
         self.bad = set()
@@ -44,6 +43,10 @@ class _Sample(Display):
         self.worker = None
         self.demo = True
         self.album_count = self.track_count = ''
+
+    @property
+    def visible(self):
+        return list(range(self.page, min(self.page + self.config['page_size'], len(self.albums))))
 
     def hit(self, rect, action):
         pass
@@ -93,12 +96,11 @@ class FlipbookPreview:
 
         self.sample = sample = _Sample('flipbook')
         sample.regions = []
-        self.ready = len(sample.albums) >= 6
+        self.ready = len(sample.albums) > sample.config['page_size']
         if not self.ready:
             return
         self.first = snapshot(sample, slot_height(800), 1.)
-        sample.focus = sample.page = 2
-        sample.visible = [2, 3, 4, 5]
+        sample.focus = sample.page = sample.config['page_size']
         self.second = snapshot(sample, slot_height(800), 1.)
 
     def frame(self, elapsed):
@@ -110,7 +112,7 @@ class FlipbookPreview:
         motion = SimpleNamespace(old=old, new=new, direction=-1 if returning else 1,
                                  progress=progress)
         sample = self.sample
-        sample.page = 0 if returning else 2
+        sample.focus = sample.page = 0 if returning else sample.config['page_size']
         sample.audio.position = 86000 + round(1000*elapsed)
         sample.audio.paused = False
         frame = QPixmap(640, 400)

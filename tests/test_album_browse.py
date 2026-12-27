@@ -46,7 +46,24 @@ class AlbumBrowserTests(unittest.TestCase):
         with patch.object(box, 'text', wraps=box.text) as text, \
                 patch.object(sk_flipbook, 'label', wraps=sk_flipbook.label) as label:
             box.grab()
-        return [c.args[1] for c in text.call_args_list] + [c.args[2] for c in label.call_args_list]
+        # The grid caption takes precedence over a title printed on a blank sleeve.
+        return ({c.args[2]: c.args[1] for c in label.call_args_list}
+                | {c.args[1]: c.args[0] for c in text.call_args_list})
+
+    def test_grid_and_open_album_show_artist_or_series_above_detail(self):
+        box = self.box
+        self.albums[1].artist = 'Various Artists'
+        self.albums[1].title = 'Sampler 23 CD 2'
+        for theme in THEMES:
+            box.config['theme'] = theme
+            for i, (heading, detail) in enumerate([('Artist 0', 'Album 0'), ('Sampler', '23 CD 2')]):
+                with self.subTest(theme=theme, heading=heading):
+                    box.grid()
+                    grid = self.paint()
+                    box.full(i)
+                    for labels in (grid, self.paint()):
+                        self.assertLessEqual(labels[heading].bottom(), labels[detail].top())
+                        self.assertNotIn('Various Artists', labels)
 
     def test_only_album_targets_for_one_to_four_albums(self):
         box = self.box

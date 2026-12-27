@@ -281,25 +281,44 @@ class Display:
         self.line(center.x() + gap, center.y(), rect.right() - 8, center.y(), color)
 
     def album_caption(self, album, rect, size, ink, muted):
-        """Fit a long album title into the available lines above its artist."""
-        flags = int(MID) | int(Qt.TextFlag.TextWordWrap)
-        artist_size = max(18, round(size * .73))
-        known = album.artist.strip().casefold() not in {'', 'various', 'various artists'}
-        available = rect.adjusted(0, 0, 0, -artist_size-12) if known else rect
-        for pixels in range(size, 17, -1):
-            face = font(pixels, True, False, self.skin.title_font)
-            bounds = QFontMetricsF(face).boundingRect(available, flags, album.title)
-            if bounds.height() <= available.height() and bounds.width() <= available.width():
-                self.p.setPen(QColor(ink))
+        """Centre artist over title, or series over edition, as one block."""
+        primary, secondary = album.caption
+        small = max(19, round(size * .82))
+        gap = 5 if secondary else 0
+        # Reserve a line for each part before allowing either to wrap.
+        lines = []
+        wrap = int(MID) | int(Qt.TextFlag.TextWordWrap)
+        for value, maximum, bold in [(primary, size, True), (secondary, small, False)]:
+            if not value:
+                continue
+            family = self.skin.title_font if bold else 'Liberation Sans'
+            for pixels in range(maximum, 17, -1):
+                face = font(pixels, bold, False, family)
+                metrics = QFontMetricsF(face)
+                if metrics.horizontalAdvance(value) <= rect.width():
+                    break
+            lines.append((value, pixels, bold, face, metrics))
+        height = sum(m.height() for _, _, _, _, m in lines) + gap
+        layout = []
+        for value, pixels, bold, face, metrics in lines:
+            h = metrics.height()
+            if metrics.horizontalAdvance(value) > rect.width():
+                bounds = metrics.boundingRect(rect, wrap, value)
+                if bounds.width() <= rect.width() and height + bounds.height() - h <= rect.height():
+                    height += bounds.height() - h
+                    h = bounds.height()
+            layout.append((value, pixels, bold, face, h, h > metrics.height()))
+        y = rect.center().y() - height/2
+        for value, pixels, bold, face, h, wrapped in layout:
+            color = ink if bold else muted
+            area = Box(rect.x(), y, rect.width(), h)
+            if wrapped:
                 self.p.setFont(face)
-                self.p.drawText(available, flags, album.title)
-                break
-        else:
-            self.text(available, album.title, 18, True, MID, ink)
-            bounds = available
-        if known:
-            self.text(Box(rect.x(), bounds.bottom()+5, rect.width(), artist_size+7),
-                      album.artist, artist_size, False, MID, muted)
+                self.p.setPen(QColor(color))
+                self.p.drawText(area, wrap, value)
+            else:
+                self.text(area, value, pixels, bold, MID, color, title=bold)
+            y += h + gap
 
     def album_grid(self, bottom):
         # Give short libraries a full-height row. Larger pages retain the
@@ -343,9 +362,10 @@ class Display:
         size = min(570, bottom - 110)
         y = (bottom - size - 74) / 2
         self.sleeve(i, Box(315 - size / 2, y, size, size))
-        self.text(Box(20, y + size + 8, 590, 34), album.artist.upper(), 29, True, MID,
+        heading, detail = album.caption
+        self.text(Box(20, y + size + 8, 590, 34), heading, 29, True, MID,
                   self.skin.text if self.skin is _CLASSIC else self.skin.accent, title=True)
-        self.text(Box(20, y + size + 42, 590, 32), album.title, 25, False, MID)
+        self.text(Box(20, y + size + 42, 590, 32), detail, 25, False, MID)
         self.hit(Box(10, 10, 610, bottom - 10), 'Back')
         back = Box(638, 19, 178, 40)
         self.border(back, self.skin.rule, 1)
@@ -528,7 +548,8 @@ class Display:
             i, j = self.current
             album = self.albums[i]
             state = 'PAUSED   ' if self.audio.paused else ''
-            details = [state + album.artist.upper(), album.title,
+            heading, detail = album.caption
+            details = [state + heading, detail,
                        f'{album.tracks[j].title}  ({self.code(self.current)})']
             for n, line in enumerate(details):
                 self.text(Box(493, y + 2 + n * 31, 767, 31), line, 28, True, LEFT,
