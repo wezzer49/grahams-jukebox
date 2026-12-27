@@ -1,6 +1,6 @@
 # Graham’s Jukebox
 
-A Linux music player for a jukebox cabinet with a USB keypad. Browse four albums at a time, choose a song by number and leave up to three more waiting. Once the queue runs out, the player continues through the current album.
+A Linux music player for a jukebox cabinet with a USB keypad. Browse up to four album covers at a time. Open an album to see its tracks, choose a song by number and leave up to three more waiting. Once the queue runs out, the player continues through the current album.
 
 The player works offline with **your own music**. This repository contains the source, an icon, setup files and tests. It includes no songs, cover art, prerecorded sounds or personal settings.
 
@@ -16,15 +16,26 @@ python3 -m venv --system-site-packages .venv
 
 Use the setup wizard to teach the cabinet keys and choose Classic, Midnight, Vinyl or Flipbook. You can skip Spotify. For later desktop launches, run `.venv/bin/python -B sk_jukebox.py`.
 
-### Add an album
+### Use an existing folder
 
-1. Put your audio files in a music folder outside this checkout. A layout like `Music/Artist/Album/01 - Title.flac` works well. Put a `folder.jpg` or `cover.png` alongside the tracks for a cover.
+1. Put your audio files in a music folder outside this checkout. A layout like `Music/Album/01 - Title.flac` works well. Put a `folder.jpg` or `cover.png` alongside the tracks for a cover.
 2. Click the cog or press **F12**. Under **Music**, choose **Add folder…**, select the top music folder and save. The player scans subfolders and reads the tracks in place.
 3. Press **F5** after adding more files. You can also enable tag reading or scan drives mounted by your desktop under `/media` or `/run/media`. Extract ZIP files before scanning.
 
 Settings and the saved queue live in `$XDG_CONFIG_HOME/sk-jukebox-linux/`, normally `~/.config/sk-jukebox-linux/`.
 
-### Keyboard controls
+## Import albums from a USB drive
+
+1. Put each album in its own folder, with numbered tracks and a cover such as `folder.jpg` or `cover.png`. Keep the album folders side by side. Extract any ZIP files first.
+2. Connect the drive and open it in the file manager if Linux has not mounted it. Open **Cog → Music → Scan for albums**. Use **Choose folder…** for a specific folder or a drive outside the standard mount locations.
+3. Review the covers and track counts. Clear any unwanted selections. If no usable image or embedded cover is found, the album starts unticked. Tick it to accept the record sleeve shown in the preview.
+4. Click **Add albums** with the selected count. Wait for the result before ejecting the drive in the file manager. The player stores the copies in its local `Music` folder and refreshes the library. Confirmed imports remain even if you cancel other settings.
+
+The scan skips identical sets of tracks, including renamed files. For FLAC with a valid stored audio checksum it also recognises the same audio after tag changes. Different files sharing an album title start unticked so you can decide whether to keep another edition. Different encodings with different titles may still appear as new albums.
+
+**Play directly from mounted USB drives** is a separate option. Leave it off for import-only use. To keep demonstration albums alongside an imported library, add the local `Demo Music` folder under **Music** and save.
+
+## Keyboard controls
 
 | Action | Default control |
 | --- | --- |

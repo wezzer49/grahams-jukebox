@@ -1,4 +1,4 @@
-"""Paint the split artwork and track columns of the 'B' reference picture."""
+"""Paint album sleeves, opened albums and the player controls."""
 from datetime import datetime
 from dataclasses import dataclass
 from functools import lru_cache
@@ -256,7 +256,7 @@ class Display:
 
     def album_number(self, rect, code, focused):
         if self.skin is _CLASSIC:
-            self.text(rect, code, 23, True, MID)
+            self.text(rect, code, 36, True, MID, mono=True)
             if focused:
                 self.line(rect.center().x() - 18, rect.bottom(), rect.center().x() + 18,
                           rect.bottom(), self.skin.accent, 2.3)
@@ -266,74 +266,72 @@ class Display:
             # A record label with a pair of run-out grooves.
             self.p.save()
             self.p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            radius = max(15, 5 * len(code) + 4)
-            for r, color in ((20, '#1d0d13'), (17.5, '#25121a'), (14.5, self.skin.accent)):
+            radius = max(19, 7 * len(code) + 5)
+            for r, color in ((25, '#1d0d13'), (22, '#25121a'), (19, self.skin.accent)):
                 self.p.setPen(QPen(QColor(self.skin.rule), 1.0))
                 self.p.setBrush(QColor(color))
-                self.p.drawEllipse(center, radius * r / 14.5, r)
+                self.p.drawEllipse(center, radius * r / 19, r)
             self.p.restore()
-            self.text(rect, code, 18, True, MID, self.skin.background)
+            self.text(rect, code, 23, True, MID, self.skin.background)
         else:
-            self.text(rect, code, 24, True, MID, self.skin.accent, True)
-        gap = max(36, 11 * len(code))
+            self.text(rect, code, 36, True, MID, self.skin.accent, True)
+        gap = max(40, 12 * len(code) + 9)
         color = self.skin.accent if focused else self.skin.rule
         self.line(rect.left() + 8, center.y(), center.x() - gap, center.y(), color)
         self.line(center.x() + gap, center.y(), rect.right() - 8, center.y(), color)
 
+    def album_caption(self, album, rect, size, ink, muted):
+        """Fit a long album title into the available lines above its artist."""
+        flags = int(MID) | int(Qt.TextFlag.TextWordWrap)
+        artist_size = max(18, round(size * .73))
+        known = album.artist.strip().casefold() not in {'', 'various', 'various artists'}
+        available = rect.adjusted(0, 0, 0, -artist_size-12) if known else rect
+        for pixels in range(size, 17, -1):
+            face = font(pixels, True, False, self.skin.title_font)
+            bounds = QFontMetricsF(face).boundingRect(available, flags, album.title)
+            if bounds.height() <= available.height() and bounds.width() <= available.width():
+                self.p.setPen(QColor(ink))
+                self.p.setFont(face)
+                self.p.drawText(available, flags, album.title)
+                break
+        else:
+            self.text(available, album.title, 18, True, MID, ink)
+            bounds = available
+        if known:
+            self.text(Box(rect.x(), bounds.bottom()+5, rect.width(), artist_size+7),
+                      album.artist, artist_size, False, MID, muted)
+
     def album_grid(self, bottom):
-        h = (bottom - 10) / 2
-        skin = self.skin
-        if skin is not _CLASSIC:
-            self.p.fillRect(Box(10, 10, 754, bottom - 10), QColor(skin.panel))
-        self.border(Box(10, 10, 1260, bottom - 10))
-        self.line(10, 10 + h, 1270, 10 + h)
-        for x in (387, 764, 1017):
-            self.line(x, 10, x, bottom)
+        # Give short libraries a full-height row. Larger pages retain the
+        # cabinet's top-to-bottom numbering in two columns of two albums.
         slots = self.visible
-        for slot in range(4):
-            col, row = divmod(slot, 2)
-            y = 10 + row * h
-            x, tx = 10 + col * 377, 764 + col * 253
-            size = min(352, h - 60)
-            box = Box(x + (377 - size) / 2, y + (h - size - 43) / 2, size, size)
-            if slot >= len(slots):
-                self.sleeve(None, box)
-                continue
-            i = slots[slot]
-            album = self.albums[i]
-            if i == self.focus and skin is not _CLASSIC:
-                self.p.fillRect(Box(x + 2, y + 2, 373, h - 4), QColor(skin.focus))
-                self.p.fillRect(Box(tx + 2, y + 2, 249, h - 4), QColor(skin.panel))
-            self.sleeve(i, box)
-            label = box.bottom() + 2
-            self.text(Box(x + 6, label, 365, 21), album.artist.upper(), 19, True, MID,
-                      skin.text if skin is _CLASSIC else skin.accent, title=True)
-            self.text(Box(x + 6, label + 20, 365, 21), album.title, 19, False, MID)
-            self.hit(Box(x, y, 377, h), lambda _, n=i: self.full(n))
-            header = Box(tx + 8, y + 7, 237, 34)
-            self.album_number(header, self.number(i), i == self.focus)
-            if i == self.focus:
-                self.line(x + 2, y + 2, x + 2, y + h - 2, skin.accent, 2.2 if skin is _CLASSIC else 4)
-            self.hit(Box(tx, y, 253, h), lambda _, n=i: self.full(n))
-            count = len(album.tracks)
-            spacing = min(24, max(17, int((h - 54) / count)))
-            capacity = int((h - 54) / spacing)
-            visible = min(count, capacity - (count > capacity))
-            num = self.width_track(i)
-            fsize = min(19, spacing - 1)
-            for j, track in enumerate(album.tracks[:visible]):
-                ty = y + 48 + spacing * j
-                active = self.current == (i, j)
-                color = skin.accent if active else skin.text
-                w = 11 * num + 4
-                if active and skin is not _CLASSIC:
-                    self.p.fillRect(Box(tx + 2, ty, 249, spacing), QColor(skin.focus))
-                self.text(Box(tx + 9, ty, w, spacing), str(j + 1).zfill(num), fsize, active,
-                          RIGHT, color if active or skin is _CLASSIC else skin.muted)
-                self.text(Box(tx + 15 + w, ty, 227 - w, spacing), track.title, fsize, active, LEFT, color)
-                self.hit(Box(tx + 2, ty, 249, spacing), lambda _, s=(i, j): self.add([s]))
-            if count > visible:
-                self.text(Box(tx + 12, y + h - 26, 229, 24), f'+ {count - visible} more', 17, False, LEFT, skin.muted)
+        if not slots:
+            return
+        columns = 2 if len(slots) == 4 else len(slots)
+        rows = 2 if len(slots) == 4 else 1
+        w, h = 1260 / columns, (bottom - 10) / rows
+        skin = self.skin
+        for slot, i in enumerate(slots):
+            col, row = divmod(slot, rows)
+            cell = Box(10 + col*w, 10 + row*h, w, h)
+            focused = i == self.focus
+            self.p.fillRect(cell, QColor(skin.focus if focused else skin.panel))
+            self.border(cell)
+            if focused:
+                self.border(cell.adjusted(3, 3, -3, -3), skin.accent, 3)
+            if w > h * 1.2:
+                side = min(h - 36, w * .61)
+                art = Box(cell.x()+18, cell.center().y()-side/2, side, side)
+                labels = Box(art.right()+12, cell.center().y()-94, cell.right()-art.right()-24, 188)
+            else:
+                side = min(w - 40, h - 166)
+                art = Box(cell.center().x()-side/2, cell.center().y()-(side+132)/2, side, side)
+                labels = Box(cell.x()+18, art.bottom()+10, w-36, 132)
+            self.sleeve(i, art)
+            self.album_number(Box(labels.x(), labels.y(), labels.width(), 49), self.number(i), focused)
+            self.album_caption(self.albums[i], labels.adjusted(0, 52, 0, 0),
+                               31 if labels.height() > 150 else 25, skin.text, skin.muted)
+            self.hit(cell, lambda _, n=i: self.full(n))
 
     def full_album(self, bottom):
         i = self.focus

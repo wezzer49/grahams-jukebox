@@ -109,7 +109,7 @@ class SelectionTests(unittest.TestCase):
     def test_mouse_open_album_and_choose_track(self):
         box = self.open_player()
         box.repaint()
-        QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(510, 180))
+        QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(1050, 280))
         self.assertEqual((box.mode, box.focus), ("full", 2))
         self.fields("3", "__")
         QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(745, 119))

@@ -10,7 +10,7 @@ import random
 import sys
 import time
 
-from PySide6.QtCore import Qt, QStorageInfo, QThread, QTimer, QSize
+from PySide6.QtCore import Qt, QThread, QTimer, QSize
 from PySide6.QtGui import QIcon, QKeySequence
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
@@ -23,16 +23,10 @@ from sk_flipbook import Motion
 from sk_greeting import StartupGreeting
 from sk_library import next_on_album, scan
 from sk_options import Options
+from sk_import_ui import mounted_media
 from sk_routing import AudioRoute
 
 K = Qt.Key
-
-
-def mounted_media():
-    roots = (Path('/run/media'), Path('/media'))
-    return sorted(Path(v.rootPath()) for v in QStorageInfo.mountedVolumes()
-                  if v.isValid() and v.isReady() and any(
-                      root in Path(v.rootPath()).parents for root in roots))
 
 
 class Indexer(QThread):
@@ -552,6 +546,12 @@ class Jukebox(Display, QWidget):
         self._body_size = None
         self.update()
 
+    def albums_added(self, path):
+        if path not in self.config['roots']:
+            self.config['roots'] = [*self.config['roots'], path]
+            self.persist()
+        self.refresh()
+
     def options(self):
         self.greeting.cancel()
         self.route.reconnect.stop()
@@ -559,6 +559,7 @@ class Jukebox(Display, QWidget):
         if self.spotify:
             dialog.spotify_button.hide()
             dialog.setup_button.hide()
+        dialog.albums_added.connect(self.albums_added)
         dialog.theme_previewed.connect(self.preview_theme)
         dialog.page_turned.connect(self.audio.page_turn)
         dialog.stop_page_sound.connect(self.audio.stop_page_turn)

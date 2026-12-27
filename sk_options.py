@@ -5,6 +5,8 @@ from pathlib import Path
 from PySide6.QtCore import QElapsedTimer, QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QKeySequence
 from sk_brand import APP_NAME
+from sk_config import BASE
+from sk_import_ui import AlbumImport
 from sk_themes import FlipbookPreview, THEMES, preview
 from sk_sound import SoundPanel
 from sk_wifi import WifiPanel
@@ -81,6 +83,7 @@ def _key_name(key):
 
 
 class Options(QDialog):
+    albums_added = Signal(str)
     theme_previewed = Signal(str)
     page_turned = Signal()
     stop_page_sound = Signal()
@@ -184,6 +187,14 @@ class Options(QDialog):
 
     def _music(self):
         page = self._page("Music")
+        row = QHBoxLayout()
+        row.addWidget(_label("Import from a USB drive", True))
+        self.scan_button = _button("Scan for albums", self.scan_albums)
+        self.scan_button.setObjectName("scanAlbums")
+        row.addWidget(self.scan_button)
+        page.addLayout(row)
+        self.import_note = _label("Review covers and choose albums to copy. Originals stay on the drive.")
+        page.addWidget(self.import_note)
         header = QHBoxLayout()
         header.addWidget(_label("Music folders", True))
         header.addStretch()
@@ -202,8 +213,21 @@ class Options(QDialog):
         page.addWidget(self.folders, 1)
         page.addWidget(_label("Includes subfolders. Removing a folder here leaves the files intact."))
         self._check(page, "tags", "Read artist, album and track names from music tags (ID3)")
-        self._check(page, "usb", "Scan USB drives mounted by the desktop", True)
+        self._check(page, "usb", "Also play directly from mounted USB drives (no copying)", False)
         self._check(page, "demo", "Show demo albums when no music is found", True)
+
+    def scan_albums(self):
+        dialog = AlbumImport(BASE / 'Music', self, libraries=self.config.get('roots', ()))
+        dialog.imported.connect(self._imported)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _imported(self, path):
+        # Copying is a confirmed action, independent of other uncommitted settings.
+        if not self.folders.findItems(path, Qt.MatchFlag.MatchExactly):
+            self.folders.addItem(path)
+        self.import_note.setText("Albums saved on the jukebox. Closing settings will keep them.")
+        self.albums_added.emit(path)
 
     def _add(self):
         folder = QFileDialog.getExistingDirectory(self, "Add music folder", str(Path.home()))

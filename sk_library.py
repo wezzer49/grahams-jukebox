@@ -154,7 +154,7 @@ def _contents(folder: Path) -> tuple[list[Path], list[Path], Path | None]:
     return files, children, folder / best[2] if best else None
 
 
-def scan(roots: list[Path], *, use_tags=False) -> list[Album]:
+def scan(roots: list[Path], *, use_tags=False, checkpoint=None) -> list[Album]:
     """Return one album per audio folder. All returned paths are absolute.
 
     Never follow links within a library or read image contents while indexing.
@@ -173,6 +173,8 @@ def scan(roots: list[Path], *, use_tags=False) -> list[Album]:
     for root in sorted(locations, key=lambda p: (len(p.parts), p)):
         pending = [(root, None)]
         while pending:
+            if checkpoint is not None:
+                checkpoint()
             folder, inherited = pending.pop()
             if folder in visited:
                 continue

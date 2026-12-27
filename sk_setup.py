@@ -363,7 +363,7 @@ class Setup(QDialog):
         self.paths = label()
         self.show_location()
         page.addWidget(self.paths)
-        self.usb = QCheckBox('Include USB drives mounted by Linux')
+        self.usb = QCheckBox('Play directly from USB drives without copying')
         self.usb.setChecked(self.config.get('usb', False))
         self.fullscreen = QCheckBox('Open the player full screen')
         self.fullscreen.setChecked(self.config.get('fullscreen', False) or self.first)

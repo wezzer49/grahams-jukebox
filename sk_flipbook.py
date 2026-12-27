@@ -61,29 +61,31 @@ def slot_height(h):
     return round(h - TOP - 204)
 
 
-def single(view):
-    return view.mode == 'full' or len(view.albums) == 1
-
-
-def tall_slot(view, slot):
-    return slot is not None and (len(view.albums) == 2 or (len(view.albums) == 3 and slot == 2))
+def slot_box(view, height, slot):
+    count = len(view.visible)
+    if count == 1:
+        return Box(0, 0, WIDTH, height)
+    column, row = divmod(slot, 2)
+    if count == 2 or (count == 3 and slot == 2):
+        return Box(SPINE if slot else 0, 0, SPINE, height)
+    return Box(column*SPINE, row*height/2, SPINE, height/2)
 
 
 def art_box(view, height, slot=None):
-    """Cover dimensions in page coordinates. Reserve room for the exposed disc."""
+    """Shared coordinates for the printed case and the moving CD."""
     if slot is None:
         size = min(404, height-142)
         return Box(48 + (404-size)*.66, (height-size-98)/2, size, size)
-    if tall_slot(view, slot):
-        x = SPINE+43 if slot else 26
-        size = min(330, round((height-110)*.55))
-        return Box(x+(SPINE-70-size*1.3)/2, 103, size, size)
-    column, row = divmod(slot, 2)
-    cell = height/2
-    side = min(212, cell-114)
-    x = 26 if not column else SPINE+43
-    y = row*cell + 86 + (cell-94-side)/2
-    return Box(x + (212-side)*.54, y, side, side)
+    cell = slot_box(view, height, slot)
+    if cell.width() == WIDTH:
+        size = min(404, height-56)
+        return Box((SPINE-size*1.33)/2, (height-size)/2, size, size)
+    left = cell.left() + (43 if cell.left() else 26)
+    if cell.height() == height:
+        size = min(395, height-184)
+        return Box(left+(SPINE-70-size*1.33)/2, (height-size-144)/2, size, size)
+    side = min(252, cell.height()-42)
+    return Box(left, cell.center().y()-side/2, side, side)
 
 
 def shadow(p, rect, radius, circle=False):
@@ -173,54 +175,27 @@ def album_id(view, i, x, y, focused):
 def print_slot(view, i, n, height, extension):
     p = view.p
     box = art_box(view, height, n)
-    column, row = divmod(n, 2)
-    tall = tall_slot(view, n)
-    if tall:
-        column, row = int(n > 0), 0
-    cell = height if tall else height/2
-    x, y = 26 if not column else SPINE+43, row*height/2
-    w = SPINE-70
+    cell = slot_box(view, height, n)
     selected = view.focus == i
-    album = view.albums[i]
-    view.hit(Box(x+LEFT_EDGE-5, y+TOP, w+12, cell), lambda _, j=i: view.full(j))
-    tx = album_id(view, i, x, y+19, selected)
-    label(p, Box(tx, y+14, x+w-tx, 35), album.artist, 29, INK, spacing=-.65)
-    label(p, Box(tx, y+47, x+w-tx, 28), album.title, 21, FAINT, False)
-    p.fillRect(Box(x, y+84, w, 1.5), QColor('#aca996'))
-    case(view, i, box, extension if selected else .44, 44*n + (extension-1)*110 if selected else 44*n)
-    if tall:
-        start, pos = x, box.bottom()+19
+    view.hit(cell.translated(LEFT_EDGE, TOP), lambda _, j=i: view.full(j))
+    case(view, i, box, extension if selected else .55, 44*n + (extension-1)*110 if selected else 44*n)
+    if cell.width() == WIDTH:
+        area = Box(SPINE+54, height/2-130, SPINE-108, 260)
+    elif cell.height() == height:
+        area = Box(cell.x()+(43 if cell.x() else 26), box.bottom()+21, SPINE-70, 123)
     else:
-        start = x+293 if box.width() >= 184 else x+max(198, box.width()*1.34+(212-box.width())*.54+8)
-        pos = y+99
-    width = x+w-start
-    count = len(album.tracks)
-    available = y+cell-pos-12
-    line = min(41, max(19, int(available / count)))
-    cap = min(count, int(available / line))
-    if cap < count:
-        cap -= 1
-    digits = view.width_track(i)
-    num_w = 12*digits+10
-    for j in range(cap):
-        active = view.current == (i, j)
-        rect = Box(start, pos, width, line)
-        if active:
-            panel(p, rect, '#f8d7bb', 3)
-        color = '#b43814' if active else INK
-        label(p, Box(start+3, pos, num_w, line), str(j+1).zfill(digits), min(17, line-1),
-              color if active else FAINT, mono=True)
-        label(p, Box(start+num_w+3, pos, width-num_w-6, line), album.tracks[j].title,
-              min(20, line-1), color, active)
-        view.hit(rect.translated(LEFT_EDGE, TOP), lambda _, song=(i, j): view.add([song]))
-        pos += line
-        if line >= 30:
-            p.fillRect(Box(start, pos, width, 1), QColor('#d3ceba'))
-    if cap < count:
-        label(p, Box(start+3, pos, width, line), f'+ {count-cap} more', 17, FAINT)
-    elif pos + 38 < y+cell-8:
-        label(p, Box(start+3, y+cell-47, width-6, 30),
-              f'{count} TRACK' + ('S' if count != 1 else ''), 15, FAINT, mono=True, spacing=1.3)
+        left = box.x()+box.width()*1.34+13
+        end = cell.right()-(26 if cell.x() else 43)
+        area = Box(left, cell.center().y()-86, end-left, 172)
+    code = view.number(i)
+    width = max(61, len(code)*20+12)
+    center = area.center().x()
+    album_id(view, i, center-width/2, area.y(), selected)
+    for start, end in [(area.x(), center-width/2-10), (center+width/2+10, area.right())]:
+        if end > start:
+            p.fillRect(Box(start, area.y()+26, end-start, 1.5), QColor('#aca996'))
+    size = 40 if cell.width() == WIDTH else 26
+    view.album_caption(view.albums[i], area.adjusted(0, 56, 0, 0), size, INK, FAINT)
 
 
 def spread(view, height, extension):
@@ -233,8 +208,7 @@ def spread(view, height, extension):
     tx = album_id(view, i, 42, y+6, True)
     label(p, Box(tx, y, 566-tx, 35), album.artist, 31, INK, spacing=-.6)
     label(p, Box(tx, y+35, 566-tx, 30), album.title, 24, FAINT, False)
-    full = view.mode == 'full'
-    view.hit(Box(LEFT_EDGE, TOP, SPINE-30, height), 'Back' if full else 'Select')
+    view.hit(Box(LEFT_EDGE, TOP, SPINE-30, height), 'Back')
     count = len(album.tracks)
     x, w = SPINE+51, SPINE-87
     label(p, Box(x, 17, 295, 38), 'Track listing', 29, INK, spacing=-.7)
@@ -248,12 +222,10 @@ def spread(view, height, extension):
     p.fillRect(Box(x, 63, w, 2), QColor(INK))
 
     def play_album(_):
-        if not full:
-            view.full(i)
         view.all_tracks()
 
     def row(j, title, y, size):
-        selected, active = full and view.row == j, view.current == (i, j)
+        selected, active = view.row == j, view.current == (i, j)
         color = WHITE if selected else '#b43814' if active else INK
         rect = Box(x, y, w, size)
         if selected:
@@ -334,12 +306,13 @@ def print_pages(view, height, extension):
     paper(p, height)
     if view.mode in ('singles', 'queue'):
         song_index(view, height)
-    elif single(view):
+    elif view.mode == 'full':
         spread(view, height, extension)
     else:
-        for n, x in [(0, 24), (2, SPINE+43)]:
-            if not tall_slot(view, n):
-                p.fillRect(Box(x, height/2, SPINE-70, 2), QColor('#827f70'))
+        for n in range(0, len(view.visible), 2):
+            cell = slot_box(view, height, n)
+            if cell.height() < height:
+                p.fillRect(Box(cell.left()+(43 if n else 26), height/2, SPINE-70, 2), QColor('#827f70'))
         for slot, i in enumerate(view.visible):
             print_slot(view, i, slot, height, extension)
 
@@ -623,9 +596,9 @@ class Motion:
         if self.origin is None:
             src = Box()
             if view.mode in ('grid', 'full'):
-                if single(view) and i == view.focus:
+                if view.mode == 'full' and i == view.focus:
                     src = art_box(view, slot_height(h))
-                elif not single(view) and i in view.visible:
+                elif view.mode == 'grid' and i in view.visible:
                     src = art_box(view, slot_height(h), view.visible.index(i))
             self.origin = src.translated(LEFT_EDGE, TOP)
         src = self.origin
