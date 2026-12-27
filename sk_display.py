@@ -117,7 +117,7 @@ class SettingsButton(QToolButton):
 
 class Display:
     ALBUM_HINT = 'Enter an album number using the number keys'
-    TRACK_HINT = 'Enter a track number using the number keys'
+    TRACK_HINT = 'Enter a track number using 0–9'
 
     @property
     def width_album(self):
@@ -566,7 +566,13 @@ class Display:
             col, row = (n % 3, n // 3) if n < 9 else (1, 3)
             p.drawRoundedRect(Box(card.x()+28+col*13, card.center().y()-22+row*12, 9, 8), 1.5, 1.5)
         line = card.adjusted(89, 0, -18, 0)
-        self.text(line, self.message, 26, True, LEFT, '#fffaf0')
+        text = self.message
+        if text == self.TRACK_HINT and not self.config['auto']:
+            text += ', then press'
+            width = QFontMetricsF(font(26, True, False)).horizontalAdvance(text)
+            line.setWidth(min(width + 3, line.width() - 46))
+            self.keycap(Box(line.right()+9, line.center().y()-17, 34, 34), '✓')
+        self.text(line, text, 26, True, LEFT, '#fffaf0')
         p.restore()
 
     def show_notice(self, rect, message):

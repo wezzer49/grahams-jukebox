@@ -7,10 +7,12 @@ import unittest
 from unittest.mock import patch
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QFontMetricsF
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from sk_config import THEMES, defaults, save
+from sk_display import font
 import sk_flipbook
 from sk_jukebox import Jukebox
 
@@ -234,6 +236,30 @@ class AlbumBrowserTests(unittest.TestCase):
                 QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=pos)
                 self.assertEqual((box.mode, box.queue), ('queue', [(2, 0)]))
                 box.queue.clear()
+
+    def test_track_popup_ends_with_the_tick_only_when_confirmation_is_needed(self):
+        box = self.box
+        for theme in THEMES:
+            for auto in (False, True):
+                with self.subTest(theme=theme, auto=auto):
+                    box.config.update(theme=theme, auto=auto)
+                    box.full(0)
+                    QTest.keyClick(box, Qt.Key.Key_Return)
+                    with patch.object(box, 'keycap', wraps=box.keycap) as caps:
+                        labels = self.paint()
+                    text = 'Enter a track number using 0–9' + ('' if auto else ', then press')
+                    line = labels[text]
+                    self.assertGreaterEqual(line.width(), QFontMetricsF(font(26, True, False)).horizontalAdvance(text))
+                    ticks = [c.args[0] for c in caps.call_args_list if c.args[1] == '✓'
+                             and c.args[0].center().y() == line.center().y()]
+                    if auto:
+                        self.assertFalse(ticks)
+                    else:
+                        tick, = ticks
+                        self.assertGreater(tick.left(), line.right())
+                        self.assertLess(tick.right(), 1000)  # Right edge of the hint card.
+                    self.assertIsNone(box.current)
+                    self.assertFalse(box.queue)
 
     def test_tick_hint_times_out_and_does_not_change_playback_or_focus(self):
         from sk_cabinet import DEFAULTS
