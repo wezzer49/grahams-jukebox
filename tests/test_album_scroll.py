@@ -82,8 +82,10 @@ class AlbumScrollTests(unittest.TestCase):
         for theme in THEMES:
             with self.subTest(theme=theme):
                 scroll = self.open_album(theme)
-                self.advance(2)
+                self.advance(1.95)
                 self.assertEqual(scroll.offset, 0)
+                self.advance(.15)
+                self.assertGreater(scroll.offset, 0)
                 self.advance(5)
                 self.assertGreater(scroll.offset, 33)
                 self.assertEqual((b.focus, b.row, b.digits, b.current, b.queue), (0, 0, '1', None, []))
@@ -95,6 +97,20 @@ class AlbumScrollTests(unittest.TestCase):
                 scroll = self.open_album(theme, 1)
                 self.advance(15)
                 self.assertEqual((scroll.limit, scroll.offset), (0, 0))
+
+    def test_flipbook_disc_slide_does_not_reset_start_timer(self):
+        b = self.box
+        scroll = self.open_album('flipbook')
+        opened = self.now
+        b.motion.timer.start()
+        self.advance(.45)
+        b.motion.timer.stop()
+        self.assertEqual(scroll.ready, opened + 2.)
+        self.now = opened + 2.
+        b.tick()
+        self.assertEqual(scroll.offset, 0.)
+        self.advance(.05)
+        self.assertGreater(scroll.offset, 0.)
 
     def test_moving_rows_match_clicks_and_whole_album_stays_fixed(self):
         b = self.box

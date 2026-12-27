@@ -8,6 +8,7 @@ class TrackScroll:
     """Move pixels only. The player's highlighted row belongs to the user."""
 
     SPEED = 16.0  # Logical pixels per second, about two seconds per line.
+    START = 2.0
     REST = 3.5
     IDLE = 6.0
 
@@ -17,7 +18,7 @@ class TrackScroll:
         self.limit = 0
         self.direction = 1
         self.anchor = False
-        self.ready = self.last = monotonic() + self.REST
+        self.ready = self.last = monotonic() + self.START
 
     def pause(self, *, anchor=False):
         self.ready = self.last = monotonic() + self.IDLE

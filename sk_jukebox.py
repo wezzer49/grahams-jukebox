@@ -235,11 +235,12 @@ class Jukebox(Display, QWidget):
             return
         if self.mode == 'full' and self.track_scroll.limit:
             if (self.browsing_track or len(self.digits) > self.width_album or
-                    self.motion.timer.isActive() or self.hold_clear.isActive() or
+                    self.hold_clear.isActive() or
                     not self.isVisible() or self.isMinimized() or QApplication.mouseButtons() or
                     QApplication.activeModalWidget() or QApplication.activePopupWidget()):
                 self.track_scroll.pause()
-            elif self.track_scroll.step(time.monotonic()):
+            # Let the opening animation use part of the initial two seconds.
+            elif not self.motion.timer.isActive() and self.track_scroll.step(time.monotonic()):
                 scale, left, top = self.transform_values()
                 x = int(left + 630 * scale)
                 self.update(x, 0, self.width() - x, int(top + (self.logical_height - 182) * scale))

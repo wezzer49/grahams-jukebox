@@ -26,7 +26,7 @@ Settings and the saved queue live in `$XDG_CONFIG_HOME/sk-jukebox-linux/`, norma
 
 ## Browse long track lists
 
-Open an album and leave the controls idle. A list that extends beyond the screen scrolls down, pauses at the end, then returns to the top. Short lists stay still. Use the arrows or type the track number to take control. The scrolling itself never picks a song.
+Open an album and leave the controls idle for two seconds. A list that extends beyond the screen scrolls down, pauses at the end, then returns to the top. Short lists stay still. Use the arrows or type the track number to take control. The scrolling itself never picks a song.
 
 ## Pick another track from the same album
 
