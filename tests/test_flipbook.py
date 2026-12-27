@@ -206,7 +206,7 @@ class FlipbookTests(unittest.TestCase):
         self.assertIsNone(box.current)
         self.click(869, 790)
         self.assertEqual(box.current, (0, 0))
-        self.assertEqual(box.queue, [(0, 1), (0, 2)])
+        self.assertFalse(box.queue)
         self.assertEqual(box.mode, "grid")
 
     def click(self, x, y):
@@ -221,7 +221,10 @@ class FlipbookTests(unittest.TestCase):
         self.click(900, 110)
         self.assertEqual(b.current, (0, 0))
         b.add([(0, 1), (0, 2)])
-        self.click(145, 42)  # Back to albums on the left page
+        self.click(145, 42)  # The prompt has no hidden Back button.
+        self.assertEqual(b.mode, "full")
+        QTest.keyClick(b, K.Key_C)
+        self.app.processEvents()
         self.assertEqual(b.mode, "grid")
         self.click(1110, 922)  # Up Next
         self.assertEqual(b.mode, "queue")
@@ -231,6 +234,9 @@ class FlipbookTests(unittest.TestCase):
         self.assertEqual(b.queue, [(0, 1)])
         self.app.processEvents()
         self.click(298, 52)
+        self.assertEqual(b.mode, "queue")
+        QTest.keyClick(b, K.Key_C)
+        self.app.processEvents()
         self.assertEqual(b.mode, "grid")
         # The only mouse arrows are now in the footer.
         arrows = [rect for rect, _ in b.regions[b._body_hits:]

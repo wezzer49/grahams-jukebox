@@ -408,8 +408,8 @@ class Jukebox(Display, QWidget):
                 return
             i = self.focus
             if self.row == -1:
-                self.add([(i, j) for j in range(len(self.albums[i].tracks))])
                 self.grid()
+                self.advance(start_album=i)
             else:
                 self.choose((i, self.row))
 
@@ -447,20 +447,22 @@ class Jukebox(Display, QWidget):
             self.notice('Already playing or queued')
             return
         added = accepted[:space]
-        waiting = self.current is not None or bool(self.queue) or len(added) > 1
         if len(accepted) > space:
             self.notice(f'Added {space} · Queue full ({limit} waiting)')
         elif len(added) > 1:
             self.notice(f'{len(added)} tracks selected')
-        elif waiting:
-            self.message = ''
         else:
-            self.notice('Selected  ' + self.describe(added[0]))
+            self.message = ''
+        # Animate only accepted requests. A batch has one destination.
+        # An idle player takes the first item out of the queue immediately.
+        slot = len(self.queue) - int(self.current is None)
         self.queue.extend(added)
         if not self.current:
             self.advance()
         else:
             self.persist()
+        if slot >= 0:
+            self.motion.enqueue(self, slot)
         self.update()
 
     def describe(self, song):
@@ -470,6 +472,7 @@ class Jukebox(Display, QWidget):
 
     def remove(self):
         if self.queue:
+            self.motion.dequeue(self.row)
             self.notice('Removed  ' + self.describe(self.queue.pop(self.row)))
             self.row = max(0, min(self.row, len(self.queue) - 1))
             self.persist()
@@ -480,11 +483,20 @@ class Jukebox(Display, QWidget):
             self.notice(f'Could not play {self.code(self.current)}. {reason}', 5)
             self.advance()
 
-    def advance(self):
+    def advance(self, *, start_album=None):
         self.skip_target = None  # A held button must never skip the new track as well.
         self.greeting.cancel()
         last = self.current
-        self.current = self.queue.pop(0) if self.queue else next_on_album(self.albums, last, self.bad)
+        if start_album is not None:
+            # 00 starts playback without consuming a request or reserving places.
+            self.random_on = False
+            self.message = ''
+            self.current = (start_album, 0)
+        elif self.queue:
+            self.motion.dequeue(0)
+            self.current = self.queue.pop(0)
+        else:
+            self.current = next_on_album(self.albums, last, self.bad)
         if self.current is None and self.random_on and self.songs:
             pool = [s for s in self.songs if s not in self.bad and s != last]
             if not pool and last not in self.bad and last is not None:
@@ -495,8 +507,8 @@ class Jukebox(Display, QWidget):
                 self.random_on = False
         if self.mode == 'queue':
             self.row = max(0, min(self.row, len(self.queue) - 1))
+        self.motion.load(self)
         if self.current:
-            self.motion.load(self, self.current[0])
             self.audio.play(Path(self.path(self.current)))
         else:
             self.audio.stop()
@@ -629,7 +641,6 @@ class Jukebox(Display, QWidget):
             if self.mode == 'grid' and not self.digits:
                 self.showMinimized()
             else:
-                # Restore the footer arrows immediately when leaving the queue.
                 if self.mode == 'queue':
                     self.message = ''
                 self.grid()

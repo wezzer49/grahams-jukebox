@@ -89,6 +89,49 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(b.current, b.songs[0])
         self.assertEqual(b.queue, b.songs[1:4])
 
+    def test_flipbook_animates_only_accepted_requests_while_first_disc_is_moving(self):
+        b = self.box
+        b.configure(dict(b.config, theme="flipbook", queue_limit=3))
+        first, second, third, fourth, extra = b.songs[::3][:5]
+        self.request(b.code(first))
+        self.assertEqual((b.current, b.motion.flight), (first, first[0]))
+        self.assertFalse(b.motion.drops)
+        self.request(b.code(second))
+        self.assertEqual([(d.slot, d.song) for d in b.motion.drops], [(0, second)])
+        self.request(b.code(second), b.code(first))
+        self.assertEqual([(d.slot, d.song) for d in b.motion.drops], [(0, second)])
+        self.request(b.code(third), b.code(fourth), b.code(extra))
+        self.assertIn("full", b.message.lower())
+        self.assertEqual((b.current, b.motion.flight), (first, first[0]))
+        self.assertEqual(b.queue, [second, third, fourth])
+        self.assertEqual([(d.slot, d.song) for d in b.motion.drops], list(enumerate(b.queue)))
+        b.motion.frame(b, time.monotonic() + 5)
+        self.assertIsNone(b.motion.flight)
+        self.assertFalse(b.motion.drops)
+        self.assertFalse(b.motion.timer.isActive())
+        self.assertEqual(b.queue, [second, third, fourth])
+
+    def test_flipbook_retargets_moving_discs_after_removal_and_advance(self):
+        b = self.box
+        b.configure(dict(b.config, theme="flipbook", queue_limit=3))
+        first, second, third, fourth = b.songs[::3][:4]
+        self.request(*(b.code(song) for song in (first, second, third, fourth)))
+        QTest.keyClick(b, K.Key_L)
+        QTest.keyClick(b, K.Key_Down)
+        QTest.keyClick(b, K.Key_Return)
+        b.motion.frame(b, time.monotonic())
+        self.assertEqual(b.queue, [second, fourth])
+        self.assertEqual([(d.slot, d.song) for d in b.motion.drops], [(0, second), (1, fourth)])
+        b.audio.finished.emit()
+        b.motion.frame(b, time.monotonic())
+        self.assertEqual((b.current, b.motion.flight), (second, second[0]))
+        self.assertEqual([(d.slot, d.song) for d in b.motion.drops], [(0, fourth)])
+        b.configure(dict(b.config, theme="classic"))
+        self.assertIsNone(b.motion.flight)
+        self.assertFalse(b.motion.drops)
+        self.assertFalse(b.motion.timer.isActive())
+        self.assertEqual((b.current, b.queue), (second, [fourth]))
+
     def test_player_tab_saves_limit_and_cancel_keeps_it(self):
         from sk_options import Options
 
@@ -129,7 +172,7 @@ class QueueTests(unittest.TestCase):
     def test_one_to_ten_waiting_excludes_current_and_restores_full_queue(self):
         b = self.box
         b.configure(dict(b.config, queue_limit=1))
-        self.request("0100", "0201")
+        self.request("0101", "0102", "0201")
         self.assertEqual((b.current, b.queue), ((0, 0), [(0, 1)]))
         self.assertIn("full", b.message.lower())
         b.configure(dict(b.config, queue_limit=10))
@@ -166,14 +209,51 @@ class QueueTests(unittest.TestCase):
         b.add([b.songs[6]])
         self.assertEqual((b.current, b.queue), (b.songs[4], b.songs[5:7]))
 
-    def test_album_request_fills_only_free_places_and_skips_duplicates(self):
+    def test_batch_fills_only_free_places_and_skips_duplicates(self):
         b = self.box
-        self.request("0101", "0201", "0200")
+        self.request("0101", "0201")
+        b.add([(1, 0), (1, 1), (1, 2)])
         self.assertEqual((b.current, b.queue), ((0, 0), [(1, 0), (1, 1), (1, 2)]))
         QTest.keyClick(b, K.Key_N)
-        self.request("0300")
+        b.add([(2, 0), (2, 1), (2, 2)])
         self.assertEqual((b.current, b.queue), ((1, 0), [(1, 1), (1, 2), (2, 0)]))
         self.assertIn('full', b.message.lower())
+
+    def test_zero_zero_plays_through_album_without_queueing_and_stops_at_end(self):
+        b = self.box
+        b.configure(dict(b.config, queue_limit=1, theme="flipbook"))
+        self.request("0102")
+        QTest.keyClick(b, K.Key_R)
+        self.assertTrue(b.random_on)
+        self.request("0400")
+        self.assertFalse(b.random_on)
+        self.assertEqual(b.motion.flight, 3)
+        self.assertFalse(b.motion.drops)
+        for track in range(3):
+            self.assertEqual((b.current, b.queue), ((3, track), []))
+            b.audio.finished.emit()
+        self.assertIsNone(b.current)
+        self.assertFalse(b.queue)
+
+    def test_new_request_takes_priority_over_zero_zero_album_continuation(self):
+        b = self.box
+        self.request("0400", "0702")
+        self.assertEqual((b.current, b.queue), ((3, 0), [(6, 1)]))
+        b.audio.finished.emit()
+        self.assertEqual((b.current, b.queue), ((6, 1), []))
+
+    def test_zero_zero_starts_immediately_and_preserves_full_queue_in_order(self):
+        b = self.box
+        self.request("0102", "0201", "0302", "0403")
+        waiting = [(1, 0), (2, 1), (3, 2)]
+        self.assertEqual(b.queue, waiting)
+        self.assertEqual(len(b.queue), b.config["queue_limit"])
+        self.request("0500")
+        self.assertEqual((b.current, b.queue), ((4, 0), waiting))
+        self.assertEqual(load(self.state)[2], [b.path(song) for song in [b.current, *waiting]])
+        for index, song in enumerate(waiting):
+            b.audio.finished.emit()
+            self.assertEqual((b.current, b.queue), (song, waiting[index + 1:]))
 
     def check_request_priority(self, advance):
         b = self.box

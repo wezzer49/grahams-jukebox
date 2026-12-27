@@ -84,7 +84,7 @@ class JukeboxTests(unittest.TestCase):
             titles = [str(c.args[2]) for c in draw.call_args_list]
             self.assertNotIn(APP_NAME.upper(), titles)
             self.assertFalse(any(t.startswith("PAGE  ") for t in titles))
-            self.assertEqual('‹  Back to albums' in titles, album_open)
+            self.assertNotIn('‹  Back to albums', titles)
 
     def test_keypad_enter_and_real_mp3_playback(self):
         box = self.box
@@ -128,10 +128,11 @@ class JukeboxTests(unittest.TestCase):
         self.press("00")
         self.assertEqual(box.row, -1)
         self.press(K.Key_Return)
-        self.assertEqual((box.current, box.queue), ((9, 0), [(9, 1), (9, 2)]))
+        self.assertEqual((box.current, box.queue), ((9, 0), []))
+        self.press(K.Key_N)
+        self.assertEqual(box.current, (9, 1))
         self.press("1000", K.Key_Return)
-        self.assertEqual(box.queue, [(9, 1), (9, 2)])
-        self.assertIn("Already", box.message)
+        self.assertEqual((box.current, box.queue), ((9, 0), []))
 
     def test_enter_after_invalid_selection_and_repeated_digit(self):
         box = self.box
@@ -184,7 +185,8 @@ class JukeboxTests(unittest.TestCase):
 
     def test_queue_edit_skip_random_priority_and_clear(self):
         box = self.box
-        self.press("0100", K.Key_Return, K.Key_L, K.Key_Down, K.Key_Backspace)
+        self.press("0101", K.Key_Return, "02", K.Key_Return, "03", K.Key_Return,
+                   K.Key_L, K.Key_Down, K.Key_Backspace)
         self.assertEqual((box.mode, box.row, box.queue), ("queue", 0, [(0, 1)]))
         self.press(K.Key_Escape, K.Key_R, K.Key_N)
         self.assertTrue(box.random_on)
@@ -192,7 +194,7 @@ class JukeboxTests(unittest.TestCase):
         self.press(K.Key_N)
         self.assertEqual(box.current, (0, 2))
         playing = box.current
-        self.press("0200", K.Key_Return)
+        self.press("0201", K.Key_Return, "02", K.Key_Return, "03", K.Key_Return)
         self.assertTrue(box.queue)
         self.press(K.Key_C)
         self.assertEqual(len(box.queue), 3)
@@ -252,7 +254,7 @@ class JukeboxTests(unittest.TestCase):
     def test_settings_and_queue_restore_without_autoplay(self):
         box = self.box
         box.config["bindings"] = {"Pause": int(K.Key_X), "Singles": int(K.Key_Y)}
-        self.press(K.Key_PageDown, "0100", K.Key_Return, K.Key_Q)
+        self.press(K.Key_PageDown, "0101", K.Key_Return, "02", K.Key_Return, "03", K.Key_Return, K.Key_Q)
         self.assertFalse(box.isVisible())
         self.open_player()
         box = self.box

@@ -361,11 +361,7 @@ class Display:
                   self.skin.text if self.skin is _CLASSIC else self.skin.accent, title=True)
         self.text(Box(20, y + size + 42, 590, 32), detail, 25, False, MID)
         self.hit(Box(10, 10, 610, bottom - 10), 'Back')
-        back = Box(638, 19, 178, 40)
-        self.border(back, self.skin.rule, 1)
-        self.text(back, '‹  Back to albums', 20, True, MID)
-        self.hit(back, 'Back')
-        self.selection_display(Box(830, 18, 422, 43), 25)
+        self.selection_display(Box(638, 18, 614, 43), 25)
         self.line(638, 68, 1252, 68)
         capacity = int((bottom - 126) / 33)
         start, end, shift = self.track_scroll.rows(len(album.tracks), capacity, 33, self.row)
@@ -385,7 +381,7 @@ class Display:
             self.track_line(rect, '0' * self.width_track(i), self.start_album_label, self.row == -1, False, 65)
             self.hit(rect, lambda _: self.all_tracks())
         if paged:
-            # Keep the range visible without crowding the album and track fields.
+            # Keep the range visible beside Start album.
             self.text(Box(1092, bottom - 44, 153, 34), f'{start + 1}–{end} of {len(album.tracks)}',
                       17, False, RIGHT, self.skin.muted)
 
@@ -407,8 +403,6 @@ class Display:
         self.border(Box(10, 10, 1260, bottom - 10))
         title = APP_NAME if self.mode == 'about' else 'Track List'
         self.text(Box(42, 21, 790, 48), title, 36, True, title=True)
-        self.text(Box(874, 21, 360, 48), self.shortcut('Back') + '   Return to albums', 21, False, RIGHT, self.skin.muted)
-        self.hit(Box(810, 21, 425, 48), 'Back')
         self.line(36, 82, 1244, 82)
         if self.mode == 'about':
             lines = [APP_NAME + ' for Linux', 'Based on SalmonKing’s SK Jukebox 4.01',
@@ -468,30 +462,15 @@ class Display:
             return str(self.row + 1).zfill(self.width_track(self.focus))
         return self.digits[self.width_album:]
 
-    def selection_fields(self):
-        # The keypad still builds one code. Split only for display and keep
-        # leading zeroes, including a partial album or a three-digit track.
-        width = self.width_album
-        album = self.digits[:width].ljust(width, '_')
-        places = self.width_track(self.focus) if len(self.digits) >= width else 2
-        track = self.track_entry().ljust(places, '_')
-        return f'Album [{album}]', f'Track [{track}]'
-
     def selection_text(self):
-        return '    '.join(self.selection_fields())
+        if self.mode == 'full':
+            return self.track_entry() or 'Choose track'
+        return 'Album ' + self.digits.ljust(self.width_album, '_')
 
     def selection_display(self, rect, size):
-        album, track = self.selection_fields()
-        # Reserve a fixed number of character cells so the readout stays
-        # still when a blank is filled. Use the theme colour for track entry.
-        cells = len(album) + len(track) + 2
-        size = min(size, int(rect.width() / (.62 * cells)))
-        unit = QFontMetricsF(font(size, True, True)).horizontalAdvance('0')
-        x = rect.center().x() - unit * cells / 2
-        for field, color in ((album, self.skin.text), (track, self.skin.accent)):
-            self.text(Box(x, rect.y(), unit * len(field) + 2, rect.height()),
-                      field, size, True, LEFT, color, mono=True)
-            x += unit * (len(field) + 2)
+        typed = bool(self.track_entry())
+        self.text(rect, self.selection_text(), size, True, MID,
+                  self.skin.accent if typed else self.skin.text, mono=typed)
 
     def selection_prompt(self):
         if len(self.digits) < self.width_album:
@@ -504,7 +483,7 @@ class Display:
 
     @property
     def start_album_label(self):
-        return f'Start album (up to {self.config["queue_limit"]} waiting)'
+        return 'Start album'
 
     def footer(self, y):
         skin = self.skin
@@ -532,7 +511,8 @@ class Display:
         self.border(Box(310, y, 960, 162))
         self.line(483, y, 483, y + 162)
         self.line(483, y + 122, 1270, y + 122)
-        self.spectrum(310, y)
+        if not self.show_notice(Box(318, y+6, 156, 150), self.status_line()):
+            self.spectrum(310, y)
         self.hit(Box(310, y, 173, 162), 'Pause')
         if self.current:
             i, j = self.current
@@ -569,12 +549,21 @@ class Display:
             self.text(Box(494, y + 82, 765, 30),
                       f'{self.album_count}    •    {self.track_count}      {settings}', 21, False, LEFT, skin.muted)
             self.hit(Box(484, y + 80, 785, 40), 'Options')
-        status = self.status_line()
-        rect = Box(494, y + 125, 728, 34)
-        if status:
-            self.text(rect, status, 19, False, LEFT, skin.text)
+        self.album_controls(Box(494, y + 125, 728, 34))
+
+    def show_notice(self, rect, message):
+        """Keep warnings and partially entered album numbers above the controls."""
+        if not message:
+            return False
+        if len(message) < 12:
+            self.text(rect, message, 18, True, MID, self.skin.accent)
         else:
-            self.album_controls(rect)
+            self.p.save()
+            self.p.setPen(QColor(self.skin.text))
+            self.p.setFont(font(16, True, False))
+            self.p.drawText(rect, int(MID) | int(Qt.TextFlag.TextWrapAnywhere | Qt.TextFlag.TextWordWrap), message)
+            self.p.restore()
+        return True
 
     def keycap(self, rect, key):
         """Draw the square Select and Cancel keys without relying on a tick font."""
@@ -657,24 +646,15 @@ class Display:
                 x += key_width+7
             self.text(Box(x, y-15, after, 30), label, 18, True, MID)
             x += after
-            if action and (action != 'Select' or (self.mode == 'grid' and self.albums)):
+            if action and (action != 'Select' or (self.mode in ('grid', 'full') and self.albums)):
                 target(start, x, action)
         p.restore()
 
     def status_line(self):
-        status = self.message
-        if not status and self.worker:
-            status = 'Reading music…'
-        if not status and self.digits:
-            cabinet = bool(getattr(self, 'cabinet', None))
-            back = 'Tap C' if cabinet else 'Press ' + self.shortcut('Clear')
-            if self.mode == 'full':
-                key = 'the red key' if cabinet else self.shortcut('Select')
-                prompt = f'Press {key} to select'
-                if 0 < len(self.track_entry()) < self.width_track(self.focus):
-                    prompt = 'Finish the track number'
-                action = 'delete the last digit' if len(self.digits) > self.width_album else 'go back to albums'
-                status = f'{prompt}     ·     {back} to {action}'
-            else:
-                status = f'{self.selection_text()}      ·      {back} to delete the last digit'
-        return status
+        if self.message:
+            return self.message
+        if self.worker:
+            return 'Reading music…'
+        if self.mode == 'grid' and self.digits:
+            return self.selection_text()
+        return ''

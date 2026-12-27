@@ -166,3 +166,23 @@ class AlbumBrowserTests(unittest.TestCase):
         with patch.object(box, 'keycap', wraps=box.keycap) as caps:
             self.paint()
         self.assertEqual([c.args[1] for c in caps.call_args_list], ['✓', 'X', 'X'])
+
+    def test_same_footer_in_albums_track_entry_and_queue_even_with_a_notice(self):
+        b = self.box
+        for theme in THEMES:
+            with self.subTest(theme=theme):
+                b.configure(dict(b.config, theme=theme))
+                b.message = ''
+                names = ('Albums', 'Select', 'Cancel', 'Hold', 'to skip', 'O  Options')
+                initial = self.paint()
+                for code in (Qt.Key.Key_1, Qt.Key.Key_0, Qt.Key.Key_L):
+                    QTest.keyClick(b, code)
+                    for warning in ('', 'Queue full · 10 waiting.'):
+                        b.message = warning
+                        labels = self.paint()
+                        for name in names:
+                            self.assertEqual(labels[name], initial[name])
+                        for hint in ('Press Enter to select', 'Back to albums', 'Return to albums'):
+                            self.assertFalse(any(hint in str(v) for v in labels))
+                        if b.mode == 'full' and not b.track_entry():
+                            self.assertIn('Choose track', labels)

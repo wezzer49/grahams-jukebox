@@ -75,9 +75,18 @@ class SelectionTests(unittest.TestCase):
         return " ".join(str(call.args[1]) for call in draw.call_args_list)
 
     def fields(self, album, track):
-        pattern = rf"Album \[{album}\]\s*Track \[{track}\]"
-        self.assertRegex(self.box.selection_text(), rf"^{pattern}$")
-        self.assertRegex(self.painted_text(), pattern)
+        box = self.box
+        self.assertEqual(box.digits[:box.width_album].ljust(box.width_album, "_"), album)
+        expected = "Album " + album if "_" in album else (track.rstrip("_") or "Choose track")
+        self.assertEqual(box.selection_text(), expected)
+        with patch.object(box, "text", wraps=box.text) as draw:
+            box.grab()
+        values = [str(call.args[1]) for call in draw.call_args_list]
+        if box.mode == "full":
+            self.assertIn(expected, values)
+            self.assertFalse(any(t.startswith(("Album [", "Track [")) for t in values))
+        else:
+            self.assertIn(expected, " ".join(values))
 
     def test_partial_track_correction_and_clear_preserve_requests(self):
         box = self.open_player()
@@ -107,7 +116,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual((box.current, box.queue), ((0, 6), [(1, 1)]))
         QTest.keyClick(box, K.Key_C)
         self.assertEqual((box.mode, box.digits), ("grid", ""))
-        self.assertNotIn("Track [0_", self.painted_text())
+        self.assertNotIn("Choose track", self.painted_text())
         self.assertEqual((box.current, box.queue), ((0, 6), [(1, 1)]))
         QTest.keyClick(box, K.Key_N)
         self.assertEqual((box.current, box.queue), ((1, 1), []))
@@ -129,7 +138,7 @@ class SelectionTests(unittest.TestCase):
                 self.fields("5", code)
                 QTest.keyClick(box, K.Key_C)
                 self.fields("5", code[0] + "_")
-                self.assertIn("delete the last digit", box.status_line())
+                self.assertFalse(box.status_line())
                 QTest.keyClick(box, K.Key_C)
                 self.assertEqual((box.mode, box.focus, box.digits), ("full", 4, "5"))
                 self.fields("5", "__")
@@ -150,7 +159,7 @@ class SelectionTests(unittest.TestCase):
         self.select()
         self.assertEqual(box.queue, [(2, 2)])
 
-    def test_back_to_albums_cancels_the_visible_request_in_every_theme(self):
+    def test_old_back_button_area_does_not_discard_typed_digits_in_any_theme(self):
         box = self.open_player()
         for theme in ("classic", "midnight", "vinyl", "flipbook"):
             with self.subTest(theme=theme):
@@ -159,9 +168,24 @@ class SelectionTests(unittest.TestCase):
                 self.fields("1", "07")
                 x = 130 if theme == "flipbook" else 723
                 QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(x, 40))
-                self.assertEqual((box.mode, box.digits), ("grid", ""))
+                self.assertEqual((box.mode, box.digits), ("full", "107"))
+                for digits in ("10", "1", ""):
+                    QTest.keyClick(box, K.Key_C)
+                    self.assertEqual(box.digits, digits)
+                self.assertEqual((box.mode, box.focus), ("grid", 0))
                 self.assertIsNone(box.current)
                 self.assertFalse(box.queue)
+
+    def test_album_longer_than_the_queue_plays_all_sixteen_tracks(self):
+        box = self.open_player([16, 2])
+        box.configure(dict(box.config, queue_limit=10))
+        self.digits("100")
+        self.select()
+        for track in range(16):
+            self.assertEqual((box.current, box.queue), ((0, track), []))
+            box.audio.finished.emit()
+        self.assertIsNone(box.current)
+        self.assertFalse(box.queue)
 
     def test_zero_zero_starts_whole_album(self):
         box = self.open_player()
@@ -169,7 +193,7 @@ class SelectionTests(unittest.TestCase):
         self.fields("3", "00")
         self.assertEqual(box.row, -1)
         self.select()
-        self.assertEqual((box.current, box.queue), ((2, 0), [(2, 1), (2, 2)]))
+        self.assertEqual((box.current, box.queue), ((2, 0), []))
 
     def test_select_more_tracks_and_recover_from_duplicate_or_full_queue(self):
         box = self.open_player()
@@ -285,7 +309,7 @@ class SelectionTests(unittest.TestCase):
     def test_arrow_highlight_and_typed_digits_stay_separate(self):
         box = self.open_player()
         self.digits("1")
-        self.assertIn("Tap C", box.status_line())
+        self.assertFalse(box.status_line())
         QTest.keyClick(box, K.Key_Down)
         self.fields("1", "02")
         self.assertEqual(box.digits, "1")

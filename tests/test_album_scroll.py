@@ -73,6 +73,7 @@ class AlbumScrollTests(unittest.TestCase):
         self.enterContext(patch('sk_scroll.monotonic', lambda: self.now))
         self.enterContext(patch('sk_jukebox.time', SimpleNamespace(monotonic=lambda: self.now)))
         self.enterContext(patch('sk_flipbook.time', SimpleNamespace(monotonic=lambda: self.now)))
+        self.enterContext(patch('sk_display.time', SimpleNamespace(monotonic=lambda: self.now)))
 
     def open_album(self, theme, index=0):
         b = self.box
@@ -86,6 +87,58 @@ class AlbumScrollTests(unittest.TestCase):
         for _ in range(round(seconds * 20)):
             self.now += .05
             self.box.tick()
+
+    def test_tick_sends_the_disc_to_the_motor_or_receiving_queue_row(self):
+        from sk_flipbook import draw_disc
+        b = self.box
+        self.open_album('flipbook')
+        b.config['queue_limit'] = 10
+        self.enterContext(patch.object(b.audio, 'play'))
+
+        def location(at):
+            self.now = at
+            centres = []
+
+            def record(painter, rect, *args):
+                centres.append(painter.worldTransform().map(rect.center()))
+                draw_disc(painter, rect, *args)
+
+            with patch('sk_flipbook.draw_disc', side_effect=record):
+                b.grab()
+            return centres[-1]
+
+        def pick(digits):
+            QTest.keyClicks(b, digits)
+            QTest.keyClick(b, K.Key_Return)
+
+        pick('01')
+        start = location(100.24)
+        halfway = location(100.54)
+        end = location(100.839)
+        self.assertLess(end.x(), halfway.x())
+        self.assertLess(halfway.x(), start.x())
+        self.assertLess(start.y(), halfway.y())
+        self.assertAlmostEqual(end.x(), 90, delta=1)
+        self.assertAlmostEqual(end.y(), 611, delta=1)
+        self.now = 102.
+        b.grab()
+        for index in range(10):
+            at = self.now
+            pick(f'{index+2:02}')
+            halfway = location(at+.54)
+            end = location(at+.839)
+            self.assertEqual(b.motion.queue_first, index//3*3)
+            self.assertGreater(end.x(), halfway.x())
+            self.assertAlmostEqual(end.x(), 996, delta=1)
+            self.assertAlmostEqual(end.y(), 596 + 27*(index%3), delta=1)
+            self.assertEqual(b.current, (0, 0))
+            self.assertEqual(b.queue[-1], (0, index+1))
+            self.now = at + 1.2
+            b.grab()
+            self.assertFalse(b.motion.drops)
+        self.now += 5
+        b.grab()
+        self.assertEqual(b.motion.queue_first, 0)
 
     def test_up_next_rotates_three_positions_every_five_seconds_and_resets_on_edit(self):
         b = self.box

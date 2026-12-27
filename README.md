@@ -42,9 +42,13 @@ Open an album and leave the controls idle for two seconds. A list that extends b
 
 ## Pick another track from the same album
 
-Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Each tap of **C** erases one typed digit. With **14** entered, tap C once to leave **1**, again for a blank track field, and once more to return to the page showing that album. Hold **C** for two seconds to skip the current song. A hold leaves any digits you are typing in place.
+At **Choose track**, enter the track digits. Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Each tap of **C** erases one typed digit. With **14** entered, tap C once to leave **1**, again for a blank track field, and once more to return to the page showing that album. Hold **C** for two seconds to skip the current song. A hold leaves any digits you are typing in place.
 
-In Flipbook, use the two round arrow buttons in the footer to turn pages. The square red tick means **Select**. Use the dark **C** key to cancel or hold it to skip the current song. To remove a song, open the queue with **L**, highlight the song and press **Enter**.
+The same controls stay visible on the album grid, in an open album and in the queue. Use the two round arrow buttons in the footer to turn pages. The square red tick means **Select**. Use the dark **C** key to cancel or hold it to skip the current song. To remove a song, open the queue with **L**, highlight the song and press **Enter**.
+
+**00 Start album** immediately plays track one and leaves the queue unchanged. Existing or new requests play next. Without requests, the player continues through the album and stops after the final track, even if random play was on.
+
+In Flipbook, selecting a song sends the disc from the sleeve to the player if it starts straight away, or to its numbered position in **Up Next** if it has to wait. A new request reveals its group for five seconds before the display cycles on.
 
 ## Import albums from a USB drive
 

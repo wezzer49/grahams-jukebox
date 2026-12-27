@@ -1,6 +1,7 @@
 """Flipbook, a paper CD catalogue and a brushed metal player."""
 import math
 import time
+from dataclasses import dataclass
 from functools import lru_cache
 
 from PySide6.QtCore import QPointF, QRectF as Box, Qt, QTimer
@@ -24,6 +25,8 @@ TOP, LEFT_EDGE, WIDTH = 20, 28, 1224
 SPINE = WIDTH / 2
 UP_NEXT_ROWS = 3
 UP_NEXT_SECONDS = 5.
+DISC_LAND = .84
+QUEUE_GLOW = .26
 
 
 def gradient(x, y, x1, y1, *stops):
@@ -105,7 +108,8 @@ def case(view, i, box, extension, angle):
     p = view.p
     s = box.width()
     cover = view.cover(view.albums[i].cover)
-    if getattr(view, 'motion', None) and view.motion.flight == i:
+    motion = getattr(view, 'motion', None)
+    if motion and (motion.flight == i or any(d.song[0] == i and motion.now-d.started < DISC_LAND for d in motion.drops)):
         extension = 0
     if extension > .01:
         d = s*.96
@@ -203,8 +207,7 @@ def spread(view, height, extension):
     p = view.p
     i = view.focus
     album = view.albums[i]
-    label(p, Box(26, 14, 170, 46), '‹  Back to albums', 19, INK)
-    readout = Box(200, 14, 368, 46)
+    readout = Box(26, 14, SPINE-70, 46)
     panel(p, readout, INK, 5)
     view.selection_display(readout.adjusted(9, 0, -9, 0), 24)
     box = art_box(view, height)
@@ -214,7 +217,7 @@ def spread(view, height, extension):
     heading, detail = album.caption
     label(p, Box(tx, y, 566-tx, 35), heading, 31, INK, spacing=-.6)
     label(p, Box(tx, y+35, 566-tx, 30), detail, 24, FAINT, False)
-    view.hit(Box(LEFT_EDGE, TOP, SPINE-30, height), 'Back')
+    view.hit(box.translated(LEFT_EDGE, TOP), 'Back')
     count = len(album.tracks)
     x, w = SPINE+51, SPINE-87
     label(p, Box(x, 17, 295, 38), 'Track listing', 29, INK, spacing=-.7)
@@ -260,9 +263,7 @@ def queue_pages(view, height):
     p = view.p
     items = view.queue
     if not items:
-        label(p, Box(32, height/2-67, 550, 56), 'Queue empty', 33, INK, align=MID)
-        label(p, Box(32, height/2-7, 550, 50), 'Return to albums', 22, FAINT, align=MID)
-        view.hit(Box(LEFT_EDGE, TOP, SPINE, height), 'Back')
+        label(p, Box(32, height/2-28, 550, 56), 'Queue empty', 33, INK, align=MID)
         return
     cap = view.list_rows
     start = view.row//cap*cap
@@ -283,11 +284,7 @@ def queue_pages(view, height):
                 label(p, Box(x, (height+s)/2+18, w, 30), detail, 20, FAINT, False, MID)
             break
         label(p, Box(x, 12, 152, 40), 'Play queue', 26, INK)
-        if column == 0:
-            back = Box(x+160, 12, 166, 40)
-            label(p, back, '‹  Back to albums', 19, INK, align=MID)
-            view.hit(back.translated(LEFT_EDGE, TOP), 'Back')
-        label(p, Box(x+326, 12, w-326, 40), f'{begin+1}–{end} OF {len(items)}', 16, FAINT, align=RIGHT, mono=True)
+        label(p, Box(x+160, 12, w-160, 40), f'{begin+1}–{end} OF {len(items)}', 16, FAINT, align=RIGHT, mono=True)
         p.fillRect(Box(x, 54, w, 2), QColor(INK))
         for n in range(begin, end):
             i, j = items[n]
@@ -458,7 +455,8 @@ def deck(view, h, status, motion=None):
         label(p, Box(172, y+86, 502, 32), f'{view.album_count}    /    {view.track_count}', 19, GREY, False)
         if not view.queue:
             view.hit(Box(20, y+86, 669, 40), 'Options')
-    meter(p, view.audio.levels, 718, y+111)
+    if not view.show_notice(Box(708, y+16, 240, 112), status):
+        meter(p, view.audio.levels, 718, y+111)
     view.hit(Box(696, y+16, 261, 110), 'Pause')
     first = motion.queue_start(view.queue) if motion else 0
     count, limit = len(view.queue), view.config['queue_limit']
@@ -502,19 +500,91 @@ def deck(view, h, status, motion=None):
                            box.height()), LEFT, title)
             p.restore()
     p.fillRect(Box(26, y+144, 1228, 1), QColor('#3b4747'))
-    if view.mode == 'queue' and not view.message:
-        status = (f'↑  ↓   Browse        {view.shortcut("Select")}   Remove highlighted song'
-                  f'        {view.shortcut("Back")}   Albums')
-    status_box = Box(60, y+145, 1160, 36)
-    if status:
-        label(p, status_box, status, 18, WHITE if view.digits or view.message else GREY, False, MID)
-    else:
-        view.album_controls(status_box)
+    view.album_controls(Box(60, y+145, 1160, 36))
     p.restore()
 
 
+@dataclass
+class DiscDrop:
+    song: tuple[int, int]
+    slot: int | None  # None lands on the motor, otherwise a waiting position.
+    source: Box
+    started: float
+
+    @classmethod
+    def from_album(cls, view, song, slot=None):
+        # Fix the take-off point before the user can turn another page.
+        i = song[0]
+        height = slot_height(view.logical_height)
+        src = Box()
+        if view.mode == 'full' and view.focus == i:
+            src = art_box(view, height)
+        elif view.mode == 'grid' and i in view.visible:
+            src = art_box(view, height, view.visible.index(i))
+        return cls(song, slot, src.translated(LEFT_EDGE, TOP), time.monotonic())
+
+    def landing(self, h, first):
+        if self.slot is None:
+            return QPointF(90, h-109), 110
+        row = self.slot - first
+        if 0 <= row < UP_NEXT_ROWS:
+            return QPointF(996, h-124 + row*27), 23
+        # Another quick pick may have turned the queue to a different group.
+        return QPointF(1122, h-155), 23
+
+    def paint(self, view, h, first, now):
+        age = max(0., now - self.started)
+        p = view.p
+        end, diameter = self.landing(h, first)
+        queued = self.slot is not None
+        # A brief ring settles on the destination. Fade out over the queue
+        # number so the song stays readable. The playing disc keeps spinning.
+        if age >= DISC_LAND:
+            if queued:
+                fade = min(1., (age-DISC_LAND)/QUEUE_GLOW)
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(QColor(113, 226, 203, round(230*(1-fade))), 2))
+                radius = 10 + 9*fade
+                p.drawEllipse(end, radius, radius)
+            return
+        src = self.source
+        p.save()
+        try:
+            if src.isEmpty():
+                start = QPointF(-82, h-109)
+                size = 118
+                u = age/DISC_LAND
+            else:
+                # Slide out from under the clear lid before dropping to the deck.
+                size = src.width()*.96
+                out = min(1., age/.24)
+                reach = min(size*1.04, 1270-src.center().x()-size/2)
+                offset = reach - (reach-size*.34)*(1-out)**2
+                start = src.center() + QPointF(offset, 0)
+                if out < 1:
+                    clip = QPainterPath()
+                    clip.addRect(Box(0, 0, 1280, h))
+                    clip.addRect(src.adjusted(-2, -2, 2, 2))
+                    p.setClipPath(clip)
+                u = max(0., (age-.24)/(DISC_LAND-.24))
+            t = u*u*(3-2*u)
+            lift = math.sin(math.pi*t)
+            # The label turns with the CD, the specular highlight stays fixed.
+            point = start*(1-t) + end*t + QPointF(48 if queued else 86, -70)*lift
+            size = size*(1-t) + diameter*t
+            rect = Box(-size/2, -size/2, size, size)
+            p.translate(point)
+            shadow(p, rect.translated(0, 6*lift), 5 + 7*lift, True)
+            p.rotate((-18 if queued else 18)*lift)
+            p.scale(1., 1.-.24*lift)
+            angle = (t-1)*360 + (0 if queued else view.audio.position*.105)
+            draw_disc(p, rect, view.cover(view.albums[self.song[0]].cover), angle)
+        finally:
+            p.restore()
+
+
 class Motion:
-    """One bounded page turn plus a disc in transit. Input never waits on paint."""
+    """One page turn, one playing disc and at most one drop per queue slot. Input never waits on paint."""
     def __init__(self, view):
         self.audio = view.audio
         self.timer = QTimer(view)
@@ -531,9 +601,10 @@ class Motion:
         self.queue_items = ()
         self.queue_first = 0
         self.queue_change = None
-        self.old = self.new = self.flight = self.origin = None
+        self.old = self.new = self.playing = None
+        self.drops = []
         self.progress = self.extension = 1.
-        self.start = self.slide_at = self.fly_at = 0.
+        self.start = self.slide_at = self.now = 0.
         self.target = None
 
     def queue_due(self):
@@ -543,7 +614,10 @@ class Motion:
         """Show consecutive groups without moving the user's selection or queue."""
         items = tuple(queue)
         if items != self.queue_items or self.queue_due():
-            if items != self.queue_items or self.queue_first + UP_NEXT_ROWS >= len(items):
+            if items != self.queue_items and self.drops:
+                # Show the receiving row for a full five seconds before rotating.
+                self.queue_first = self.drops[-1].slot // UP_NEXT_ROWS * UP_NEXT_ROWS
+            elif items != self.queue_items or self.queue_first + UP_NEXT_ROWS >= len(items):
                 self.queue_first = 0
             else:
                 self.queue_first += UP_NEXT_ROWS
@@ -607,12 +681,27 @@ class Motion:
             self.slide_at = time.monotonic()
             self.timer.start()
 
-    def load(self, view, i):
-        if view.config['theme'] == 'flipbook':
-            self.flight = i
-            self.origin = None
-            self.fly_at = time.monotonic()
+    @property
+    def flight(self):
+        return self.playing.song[0] if self.playing else None
+
+    def load(self, view):
+        self.playing = None
+        if view.config['theme'] == 'flipbook' and view.current:
+            self.playing = DiscDrop.from_album(view, view.current)
             self.timer.start()
+
+    def enqueue(self, view, slot):
+        if view.config['theme'] == 'flipbook':
+            self.drops.append(DiscDrop.from_album(view, view.queue[slot], slot))
+            self.timer.start()
+
+    def dequeue(self, slot):
+        # Track positions explicitly, including repeated requests for one song.
+        self.drops = [d for d in self.drops if d.slot != slot]
+        for drop in self.drops:
+            if drop.slot > slot:
+                drop.slot -= 1
 
     def frame(self, view, now):
         if self.old is not None:
@@ -621,52 +710,26 @@ class Motion:
                 if self.target != self.key(view):
                     self.slide_at = 0.
                 self.old = self.new = None
-        if self.flight is not None and (now-self.fly_at >= .79 or not view.current or view.current[0] != self.flight):
-            self.flight = self.origin = None
+        self.now = now
+        if self.playing and (now-self.playing.started >= DISC_LAND or view.current != self.playing.song):
+            self.playing = None
+        if self.drops:
+            self.drops = [d for d in self.drops if now-d.started < DISC_LAND + QUEUE_GLOW
+                          and d.slot < len(view.queue) and view.queue[d.slot] == d.song]
         u = min(1., max(0., (now-self.slide_at)/.41))
         self.extension = .12+.88*(1 + 2.3*(u-1)**3 + 1.3*(u-1)**2)
-        if u == 1 and self.flight is None and self.old is None:
+        if u == 1 and not self.playing and not self.drops and self.old is None:
             self.timer.stop()
 
     def travel(self, view, h, now):
-        if self.flight is None:
+        if not self.playing and not self.drops:
             return
-        u = min(1., max(0., (now-self.fly_at)/.79))
-        i = self.flight
-        # Pin the take-off location once. Flipping through more albums while
-        # a disc is travelling must not change its path half way to the motor.
-        if self.origin is None:
-            src = Box()
-            if view.mode in ('grid', 'full'):
-                if view.mode == 'full' and i == view.focus:
-                    src = art_box(view, slot_height(h))
-                elif view.mode == 'grid' and i in view.visible:
-                    src = art_box(view, slot_height(h), view.visible.index(i))
-            self.origin = src.translated(LEFT_EDGE, TOP)
-        src = self.origin
         view.p.save()
-        view.p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if not src.isEmpty():
-            size = src.width()*.96
-            out = min(1., u/.31)
-            reach = min(size, 1270-src.center().x()-size/2)
-            offset = size*.20 + (reach-size*.20) * (1-(1-out)**2)
-            start = src.center() + QPointF(offset, 0)
-            if u < .31:
-                # The first part of the travel is behind the plastic lid.
-                clip = QPainterPath()
-                clip.addRect(Box(0, 0, 1280, h))
-                clip.addRect(src.adjusted(-2, -2, 2, 2))
-                view.p.setClipPath(clip)
-            u = max(0., (u-.31)/.69)
-        else:
-            start = QPointF(-82, h-109)
-            size = 118
-        t = u*u*(3-2*u)
-        end = QPointF(90, h-109)
-        point = start*(1-t) + end*t + QPointF(88, -105)*math.sin(t*math.pi)
-        size = size*(1-t) + 110*t
-        rect = Box(point.x()-size/2, point.y()-size/2, size, size)
-        shadow(view.p, rect, 8, True)
-        draw_disc(view.p, rect, view.cover(view.albums[i].cover), (t-1)*320+view.audio.position*.105)
-        view.p.restore()
+        try:
+            view.p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            if self.playing:
+                self.playing.paint(view, h, self.queue_first, now)
+            for drop in self.drops:
+                drop.paint(view, h, self.queue_first, now)
+        finally:
+            view.p.restore()
