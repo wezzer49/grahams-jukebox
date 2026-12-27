@@ -56,7 +56,7 @@ def label(p, box, text, size, color, bold=True, align=LEFT, *, mono=False):
     p.restore()
 
 
-def card(view, index, box):
+def card(view, index, box, active):
     p = view.p
     album = view.albums[index]
     x, y, w, h = box.getRect()
@@ -76,13 +76,23 @@ def card(view, index, box):
     step = (h-head-5)/rows
     size = round(step*.9)
     margin = max(27, size*1.83)
+    start, end, shift = 0, rows, 0.
+    chosen = None
+    if active:
+        start, _, shift = view.track_scroll.rows(count, rows, step, view.row)
+        end = start + rows + bool(shift)
+        chosen = view.entered_track()
+    p.save()
+    p.setClipRect(Box(x+4, y, w-8, rows*step+1), Qt.ClipOperation.IntersectClip)
     p.fillRect(Box(x+margin, y, .9, rows*step), QColor('#ac8768'))
-    for j in range(rows):
-        line = y + j*step
+    for j in range(start, end):
+        line = y + (j-start)*step - shift
+        if j == chosen:
+            p.fillRect(Box(x+5, line, w-10, step), QColor('#ffcf61'))
         p.fillRect(Box(x+5, line+step, w-10, .8), QColor('#bfae91'))
         if j >= count:
             continue
-        if j == rows-1 and count > rows:
+        if not active and j == rows-1 and count > rows:
             label(p, Box(x+margin+6, line, w-margin-14, step),
                   f'+ {count-j} more tracks', size, '#7c271e')
             break
@@ -90,6 +100,7 @@ def card(view, index, box):
         label(p, Box(x+4, line, margin-5, step), number, size, '#8d3320', align=MID, mono=True)
         label(p, Box(x+margin+6, line, w-margin-14, step), album.tracks[j].title,
               size, '#1b1b16')
+    p.restore()
     for edge in (x-2, x+w-5):
         for k in (.16, .83):
             panel(p, Box(edge, box.top()+k*h, 7, h*.058), '#181a17', 1, '#5a584e')
@@ -143,10 +154,21 @@ def leaf(view, height, side, matrix=None):
         i = visible[slot]
         box = jacket(height, slot)
         sleeve(view, i, box)
+        active = view.mode == 'full' and view.focus == i
+        if active:
+            # Light the existing number plate and keep the track digits beside it.
+            plate = Box(left, top+1, strip.width(), rail-2)
+            panel(p, plate, gradient(0, top, 0, top+rail, (0, '#ffe4a3'),
+                  (.48, '#ffc657'), (1, '#d98d24')), 2, '#ffdc8c')
+            panel(p, strip.adjusted(-1, -1, 1, 1), '#00000000', 1, '#ffcb59')
+            if view.track_entry():
+                entry = Box(plate.right()-74, top+3, 70, rail-6)
+                panel(p, entry, '#2e190f', 2)
+                view.selection_display(entry, round(rail*.65), '#ffde89')
         label(p, Box(left, top, strip.width(), rail), view.number(i),
-              round(rail*.85), '#fffdeb', align=MID, mono=True)
-        card(view, i, strip)
-        if matrix is not None:
+              round(rail*.85), '#281407' if active else '#fffdeb', align=MID, mono=True)
+        card(view, i, strip, active)
+        if matrix is not None and not active:
             for region in (box, strip.adjusted(0, -rail, 0, 0)):
                 view.hit(matrix.mapRect(region), lambda _, k=i: view.full(k))
     p.fillRect(area, gradient(SPINE, 0, x+side*SPINE, 0,

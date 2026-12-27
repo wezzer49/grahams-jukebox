@@ -215,7 +215,8 @@ class Jukebox(Display, QWidget):
             # Let the opening animation use part of the initial two seconds.
             elif not self.motion.timer.isActive() and self.track_scroll.step(time.monotonic()):
                 scale, left, top = self.transform_values()
-                x = int(left + 630 * scale)
+                # A selected pub card can be on either side of the hinge.
+                x = int(left if self.pub_rack else left + 630 * scale)
                 self.update(x, 0, self.width() - x, int(top + (self.logical_height - 182) * scale))
         if self.mode == 'saver':
             self.update()
@@ -244,7 +245,8 @@ class Jukebox(Display, QWidget):
     @property
     def visible(self):
         size = self.page_size
-        start = self.page // size * size
+        anchor = self.focus if self.mode == 'full' and self.pub_rack else self.page
+        start = anchor // size * size
         return list(range(start, min(start + size, len(self.albums))))
 
     def grid(self):
@@ -259,7 +261,10 @@ class Jukebox(Display, QWidget):
         self.invalid = ''
         self.mode, self.focus, self.digits, self.row = 'full', i, self.number(i), 0
         self.message = ''
-        self.motion.slide(self)
+        if self.pub_rack:
+            self.page = i // self.page_size * self.page_size
+        else:
+            self.motion.slide(self)
         self.update()
 
     def overlay(self, mode):
@@ -278,7 +283,7 @@ class Jukebox(Display, QWidget):
         old = self.motion.before(self)
         busy = self.motion.old is not None
         self.message = ''
-        if self.mode == 'full':
+        if self.mode == 'full' and not self.pub_rack:
             self.full((self.focus + direction) % len(self.albums))
         elif self.mode == 'queue':
             self.move(direction * self.list_rows)

@@ -12,8 +12,9 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from sk_config import THEMES, defaults, save
-from sk_flipbook import TOP, label, title_offset
+from sk_flipbook import TOP, label, slot_height, title_offset
 from sk_jukebox import Jukebox
+import sk_pub
 from sk_scroll import TrackScroll
 
 K = Qt.Key
@@ -306,14 +307,25 @@ class AlbumScrollTests(unittest.TestCase):
             with self.subTest(theme=theme):
                 scroll = self.open_album(theme)
                 count, capacity, line = scroll.layout
-                top = TOP + 72 if theme in ('flipbook', 'pub') else 76
-                scroll.offset = 1.5 * line
-                b.grab()
+                top = TOP + 72 if theme == 'flipbook' else 76
+
+                def click_track(number, y):
+                    if theme == 'pub':
+                        # Click the printed title on the angled left-hand card.
+                        with patch.object(sk_pub, 'label', wraps=sk_pub.label) as draw:
+                            b.grab()
+                        row, = [c.args[1] for c in draw.call_args_list if c.args[2] == f'Item {number}']
+                        pos = sk_pub.plane(slot_height(b.logical_height), 0).map(row.center()).toPoint()
+                    else:
+                        b.grab()
+                        pos = QPoint(820, y)
+                    QTest.mouseClick(b, Qt.MouseButton.LeftButton, pos=pos)
+
                 with patch.object(b, 'add') as add:
-                    QTest.mouseClick(b, Qt.MouseButton.LeftButton, pos=QPoint(820, top+2*line))
+                    scroll.offset = 1.5 * line
+                    click_track(5, top+2*line)
                     scroll.offset = scroll.limit
-                    b.grab()
-                    QTest.mouseClick(b, Qt.MouseButton.LeftButton, pos=QPoint(820, top+capacity*line-5))
+                    click_track(count, top+capacity*line-5)
                     add.assert_not_called()
                     self.assertEqual((b.mode, b.row, b.digits), ('full', 0, '001'))
                     QTest.keyClicks(b, str(count))
@@ -321,7 +333,8 @@ class AlbumScrollTests(unittest.TestCase):
                     add.assert_called_once_with([(0, count-1)])
                 b.grab()
                 self.assertEqual((b.mode, b.row, b.digits), ('full', count-1, '001'))
-                self.assertEqual(b._body_hits, 1)  # Album cover only.
+                # Original Pub keeps the other album's sleeve and card available.
+                self.assertEqual(b._body_hits, 2 if theme == 'pub' else 1)
 
     def test_arrows_and_wheel_cannot_select_or_change_a_typed_track(self):
         b = self.box

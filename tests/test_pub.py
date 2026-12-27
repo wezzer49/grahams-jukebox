@@ -13,6 +13,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from sk_config import THEMES, defaults, load, save
+from sk_flipbook import slot_height
 from sk_jukebox import Jukebox
 from sk_library import Track
 import sk_pub
@@ -91,15 +92,64 @@ class OriginalPubTests(unittest.TestCase):
                     moving = sk_pub.plane(height, side, 1.3)
                     self.assertAlmostEqual(moving.map(sk_pub.SPINE, y)[1], a[1])
 
-    def test_long_card_leaves_room_for_the_count_and_opens_the_whole_album(self):
+    def test_long_card_reveals_remaining_tracks_inside_the_rack(self):
         b = self.box
         b.albums[0].tracks = [Track(Path('sample'), f'Title {n}') for n in range(1, 33)]
         labels = dict(self.labels())
         self.assertIn('Title 19', labels)
         self.assertIn('+ 13 more tracks', labels)
         self.assertNotIn('Title 20', labels)
-        QTest.keyClicks(b, '00132')
+        QTest.keyClicks(b, '001')
+        labels = dict(self.labels())
+        self.assertIn('Title 20', labels)
+        self.assertNotIn('+ 13 more tracks', labels)
+        self.assertGreater(b.track_scroll.limit, 0)
+        QTest.keyClicks(b, '32')
         self.assertEqual((b.mode, b.focus, b.row), ('full', 0, 31))
+        labels = dict(self.labels())
+        self.assertIn('Title 32', labels)
+        self.assertIn('Item 4.2', labels)
+        self.assertNotIn('Title 1', labels)
+
+    def test_card_stays_in_place_for_play_queue_correction_and_cancel(self):
+        b = self.box
+        with patch('sk_flipbook.spread', side_effect=AssertionError('Separate track page')), \
+                patch.object(b.audio, 'play') as play:
+            initial = dict(self.labels())
+            slots = {s: initial[s] for s in ('001', '002', '003', '004', 'Item 2.2')}
+            QTest.keyClicks(b, '002')
+            for entry in ('', '0', '1'):
+                QTest.keyClicks(b, entry)
+                labels = dict(self.labels())
+                self.assertEqual({s: labels[s] for s in slots}, slots)
+            play.assert_not_called()
+            QTest.keyClick(b, K.Key_Return)
+            self.assertEqual(b.current, (1, 0))
+            self.assertEqual(b.motion.playing.source, sk_pub.cover_position(slot_height(b.logical_height), 1))
+            self.assertEqual(b.digits, '002')
+            QTest.keyClicks(b, '01c2')
+            self.assertEqual(b.entered_track(), 1)
+            QTest.keyClick(b, K.Key_Return)
+            self.assertEqual(b.queue, [(1, 1)])
+            self.assertIn('Item 4.2', dict(self.labels()))
+            QTest.keyClick(b, K.Key_C)
+            self.assertEqual((b.digits, b.visible), ('', [0, 1, 2, 3]))
+            play.assert_called_once()
+
+    def test_direct_entry_finds_the_right_spread_and_arrows_still_flip(self):
+        b = self.box
+        QTest.keyClicks(b, '0050')
+        self.assertEqual(b.visible, [4])
+        labels = dict(self.labels())
+        self.assertIn('Item 5.1', labels)
+        self.assertNotIn('Item 1.1', labels)
+        QTest.keyClick(b, K.Key_Left)
+        self.assertIsNotNone(b.motion.old)
+        self.assertEqual((b.visible, b.digits), ([0, 1, 2, 3], ''))
+        QTest.keyClicks(b, '00402')
+        self.assertIn('Item 4.2', dict(self.labels()))
+        self.assertEqual(b.entered_track(), 1)
+        self.assertIsNone(b.current)
 
     def test_turn_both_ways_and_leave_unused_slots_blank(self):
         b = self.box

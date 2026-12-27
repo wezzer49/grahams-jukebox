@@ -127,6 +127,12 @@ class Display:
         return getattr(self, 'theme_preview', None) or self.config['theme']
 
     @property
+    def pub_rack(self):
+        # "full" means the keypad is accepting a track within a chosen album.
+        # Original Pub keeps the paper spread visible during both input stages.
+        return self.display_theme == 'pub' and self.mode in ('grid', 'full')
+
+    @property
     def width_album(self):
         return max(3, len(str(len(self.albums))))
 

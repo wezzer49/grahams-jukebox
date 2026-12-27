@@ -303,7 +303,7 @@ def queue_pages(view, height):
 
 
 def print_pages(view, height, extension):
-    if view.display_theme == 'pub' and view.mode == 'grid':
+    if view.pub_rack:
         from sk_pub import print_rack
         print_rack(view, height)
         return
@@ -341,7 +341,7 @@ def snapshot(view, height, extension):
 def body(view, h, motion=None):
     p = view.p
     height = slot_height(h)
-    if view.display_theme == 'pub' and view.mode == 'grid':
+    if view.pub_rack:
         from sk_pub import cabinet
         cabinet(view, height, motion)
         return
@@ -512,10 +512,10 @@ class DiscDrop:
         i = song[0]
         height = slot_height(view.logical_height)
         src = Box()
-        if view.mode == 'full' and view.focus == i:
-            src = art_box(view, height)
-        elif view.mode == 'grid' and i in view.visible:
+        if (view.mode == 'grid' or view.pub_rack) and i in view.visible:
             src = art_box(view, height, view.visible.index(i))
+        elif view.mode == 'full' and view.focus == i:
+            src = art_box(view, height)
         return cls(song, slot, src.translated(LEFT_EDGE, TOP), time.monotonic())
 
     def landing(self, h, first):

@@ -28,7 +28,7 @@ Every launch starts with an empty queue and no song playing. The player remember
 
 Each album appears once as you turn the pages. The last page shows only the remaining albums. Choose **O → Themes → Original Pub** to see the printed cards. Press **Save** to keep the theme.
 
-**Original Pub** shows four album slots on two angled panels. Each panel holds a cover above and below a pair of paper track lists. Read the album number on the black strip, then type the album and track numbers and press the tick. The arrows turn the panels. Cards list up to 20 tracks. For longer albums, the last line counts the remaining tracks. Enter the album number to see the full list.
+**Original Pub** shows four album slots on two angled panels. Each panel holds a cover above and below a pair of paper track lists. Type the album number to light its strip in gold. All four cards stay in place. Type the track number to highlight the song, then press the tick to play or queue it. The album stays selected for another track. Tap **C** to erase one digit or, with the track field empty, to choose another album. The arrows turn whole pages. On albums with more than 20 tracks, the list scrolls inside the selected card.
 
 The other themes keep your choice of two or four covers under **Player → Albums per page**.
 
@@ -48,7 +48,7 @@ Open an album and leave the controls idle for two seconds. A list that extends b
 
 At **Select album and track**, type the album number, then the track number. Pressing the tick alone on the album grid shows a number-key hint for three seconds. Typing dismisses it immediately.
 
-Your digits appear beside **Track listing**. Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Each tap of **C** erases one typed digit. With **14** entered, tap C to get **1**, then tap again to clear the track field. One more tap returns to the same album page. Hold **C** for two seconds to skip the current song. A hold leaves any digits you are typing in place.
+Track digits appear beside the album number in Original Pub and beside **Track listing** in other themes. Press **Select** or **Enter** to confirm the track. The album stays open and the track field clears. Type just the next track number and confirm again. Each tap of **C** erases one typed digit. With **14** entered, tap C to get **1**, then tap again to clear the track field. One more tap returns to the same album page. Hold **C** for two seconds to skip the current song. A hold leaves any digits you are typing in place.
 
 The square **0–9** keys say **Choose album** on the grid and **Choose track** inside an album. Press **O** or click the cog for settings. Use the two round arrow buttons in the footer to turn pages. The square red tick means **Select**. The dark **C** key shows **Cancel / Return**. Hold it to skip the current song. To remove a song, open the queue with **L**, highlight the song and press **Enter**.
 

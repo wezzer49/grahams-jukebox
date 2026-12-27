@@ -92,7 +92,9 @@ class SelectionTests(unittest.TestCase):
         if box.mode == "full":
             if expected:
                 # A zero on a footer key must not pass as an entered digit.
-                header = [str(c.args[1]) for c in draw.call_args_list if c.args[0].top() < 70]
+                # Original Pub displays the digits on the number plate above the track card.
+                limit = box.logical_height / 2 if box.display_theme == "pub" else 70
+                header = [str(c.args[1]) for c in draw.call_args_list if c.args[0].top() < limit]
                 self.assertIn(expected, header)
             self.assertFalse(any(t.startswith(("Album [", "Track [")) for t in values))
         else:

@@ -166,8 +166,9 @@ class AlbumBrowserTests(unittest.TestCase):
                 self.assertIn('01', labels)
                 self.assertNotIn('00', labels)
                 self.assertNotIn('Start album', labels)
-                # The cover still goes back. Songs have no mouse targets.
-                self.assertEqual(box._body_hits, 1)
+                # Original Pub keeps only the other sleeves and cards clickable.
+                # The separate album views have one target on the cover.
+                self.assertEqual(box._body_hits, 2 * (len(box.visible) - 1) if theme == 'pub' else 1)
                 QTest.keyClick(box, Qt.Key.Key_C)
                 QTest.keyClick(box, Qt.Key.Key_Slash)
                 QTest.keyClick(box, Qt.Key.Key_H)
@@ -185,14 +186,20 @@ class AlbumBrowserTests(unittest.TestCase):
 
     def test_track_highlight_requires_a_complete_number(self):
         b = self.box
+        b.albums[0].tracks[0].title = 'First track'
         for theme in THEMES:
             with self.subTest(theme=theme):
                 b.config['theme'] = theme
                 b.full(0)
                 b.motion.reset()
+                if theme == 'pub':
+                    height = sk_flipbook.slot_height(b.logical_height)
+                    row = sk_pub.plane(height, 0).mapRect(self.paint()['First track']).toAlignedRect()
 
                 def first_row():
                     # Stay inside the track row, clear of the entry and footer.
+                    if theme == 'pub':
+                        return b.grab().toImage().copy(row)
                     return b.grab().toImage().copy(720, 95, 460, 12)
 
                 blank = first_row()
@@ -336,5 +343,9 @@ class AlbumBrowserTests(unittest.TestCase):
                         if b.mode == 'full':
                             ready = 'Hidden song' if b.track_entry() == '01' else 'Select album and track'
                             self.assertIn(ready, labels)
-                            self.assertIn('Track listing', labels)
-                            self.assertGreaterEqual(entry.call_args.args[0].left(), labels['Track listing'].right())
+                            if theme == 'pub':
+                                self.assertNotIn('Track listing', labels)
+                                self.assertTrue({'001', '002', '003', '004'} <= labels.keys())
+                            else:
+                                self.assertIn('Track listing', labels)
+                                self.assertGreaterEqual(entry.call_args.args[0].left(), labels['Track listing'].right())
